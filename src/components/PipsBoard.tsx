@@ -224,8 +224,8 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
                   <PipFace
                     value={bestPip}
                     size={Math.round(cellSize * 0.44)}
-                    color="#4c3fc4"
-                    opacity={Math.min(0.88, 0.22 + bestProb * 0.78)}
+                    color="#1a1917"
+                    opacity={Math.min(0.84, 0.2 + bestProb * 0.72)}
                   />
                   {!compact && (
                     <span className="neural-conf-tag">{Math.round(bestProb * 100)}%</span>
@@ -261,8 +261,8 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
                   top: isH ? cy - thick / 2 : cy - len / 2,
                   width: isH ? len : thick,
                   height: isH ? thick : len,
-                  background: `rgba(76, 63, 196, ${Math.min(0.85, (p - 0.15) * 0.95).toFixed(2)})`,
-                  boxShadow: p > 0.65 ? '0 0 8px rgba(76, 63, 196, 0.45)' : 'none',
+                  background: `rgba(26, 25, 23, ${Math.min(0.82, (p - 0.15) * 0.92).toFixed(2)})`,
+                  boxShadow: p > 0.65 ? '0 0 7px rgba(26, 25, 23, 0.32)' : 'none',
                 }}
               />
             );

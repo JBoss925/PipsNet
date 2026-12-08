@@ -7,8 +7,8 @@
   --ink-subtle: #928b81;
   --border: #e2dcd2;
   --border-strong: #c9c0b3;
-  --accent: #4c3fc4;
-  --accent-soft: #eeecfc;
+  --accent: #1a1917;
+  --accent-soft: #eae6df;
   --success: #1f845a;
   --success-soft: #dff4ea;
   --danger: #d1453b;
@@ -115,10 +115,10 @@ select {
 @keyframes focusPulse {
   0%,
   100% {
-    box-shadow: inset 0 0 0 2.5px rgba(76, 63, 196, 0.92), 0 0 0 0 rgba(76, 63, 196, 0.35);
+    box-shadow: inset 0 0 0 2.5px rgba(26, 25, 23, 0.9), 0 0 0 0 rgba(26, 25, 23, 0.3);
   }
   50% {
-    box-shadow: inset 0 0 0 3px rgba(76, 63, 196, 1), 0 0 0 5px rgba(76, 63, 196, 0);
+    box-shadow: inset 0 0 0 3px rgba(26, 25, 23, 1), 0 0 0 5px rgba(26, 25, 23, 0);
   }
 }
 
@@ -278,8 +278,8 @@ select {
 }
 
 .btn-accent:hover:not(:disabled) {
-  background: #3f33ad;
-  border-color: #3f33ad;
+  background: #302e2a;
+  border-color: #302e2a;
 }
 
 .btn-danger {
@@ -453,7 +453,7 @@ select {
 
 .toggle-chip.on {
   background: var(--accent-soft);
-  border-color: rgba(76, 63, 196, 0.4);
+  border-color: rgba(26, 25, 23, 0.42);
   color: var(--accent);
 }
 
@@ -717,7 +717,7 @@ select {
 
 .domino-tile.tray-tile.selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(76, 63, 196, 0.28), 0 3px 0 #8d84db;
+  box-shadow: 0 0 0 3px rgba(26, 25, 23, 0.2), 0 3px 0 #8c867c;
   transform: translateY(-3px);
 }
 
@@ -835,7 +835,7 @@ select {
 }
 
 .cand-chip.top {
-  border-color: rgba(76, 63, 196, 0.45);
+  border-color: rgba(26, 25, 23, 0.42);
   background: var(--accent-soft);
 }
 
@@ -1210,7 +1210,7 @@ select {
 .mini-toggle.on {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(76, 63, 196, 0.4);
+  border-color: rgba(26, 25, 23, 0.42);
 }
 
 .suite-win-bar-wrap {
