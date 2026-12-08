@@ -152,8 +152,9 @@ select {
 }
 
 .topbar {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--accent);
+  border-bottom: 1px solid #751c57;
+  box-shadow: 0 2px 10px rgba(74, 15, 55, 0.16);
   padding: 12px 24px;
   display: flex;
   align-items: center;
@@ -175,13 +176,13 @@ select {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
+  background: #ffffff;
+  color: var(--accent);
   display: grid;
   place-items: center;
   font-weight: 700;
   font-size: 16px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 2px 6px rgba(42, 8, 31, 0.22);
 }
 
 .brand-title {
@@ -191,12 +192,12 @@ select {
   letter-spacing: -0.02em;
   line-height: 1.1;
   margin: 0;
-  color: var(--accent);
+  color: #ffffff;
 }
 
 .brand-sub {
   font-size: 12px;
-  color: var(--ink-muted);
+  color: rgba(255, 255, 255, 0.82);
   margin-top: 1px;
 }
 
@@ -205,6 +206,38 @@ select {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.topbar .segmented {
+  background: rgba(0, 0, 0, 0.2);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.topbar .segmented button {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.topbar .segmented button:hover:not(.active) {
+  color: #ffffff;
+}
+
+.topbar .segmented button.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(42, 8, 31, 0.22);
+}
+
+.btn-topbar-inverted {
+  background: #ffffff;
+  color: var(--accent);
+  border-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(42, 8, 31, 0.2);
+}
+
+.btn-topbar-inverted:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: #751c57;
 }
 
 .segmented {
