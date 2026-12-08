@@ -13,7 +13,7 @@ function assert(cond: boolean, msg: string) {
   }
 }
 
-console.log(`=== PipsAI Unit & Gradient Verification ===`);
+console.log(`=== PipsNet Unit & Gradient Verification ===`);
 console.log(`PipsNet total parameters: ${TOTAL_PARAMS} (~${((TOTAL_PARAMS * 4) / 1024).toFixed(1)} KB fp32, ~${((TOTAL_PARAMS * 2) / 1024).toFixed(1)} KB int16)`);
 
 // 1. Test procedural puzzle generator across difficulties & modes

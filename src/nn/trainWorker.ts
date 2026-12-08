@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { Difficulty, RuleMode } from '../pips/types';
 import { generatePuzzle } from '../pips/generator';
+import { solveClassical } from '../pips/classicalSolver';
 import { PipsNet, SerializedWeights } from './pipsNet';
 import { TrainBatchResult, trainOneBatch } from './trainer';
 import { solveWithNeuralNet } from './solver';
@@ -26,6 +27,24 @@ export interface BenchmarkSummary {
   avgMs: number;
 }
 
+export interface SuitePuzzlePoint {
+  index: number; // 1..total
+  dominoes: number;
+  neuralSolved: boolean;
+  classicalSolved: boolean;
+  neuralSteps: number;
+  classicalSteps: number;
+  neuralBacktracks: number;
+  classicalBacktracks: number;
+  neuralWrongMoves: number;
+  classicalWrongMoves: number;
+  neuralZeroBt: boolean;
+  classicalZeroBt: boolean;
+  neuralMs: number;
+  classicalMs: number;
+  winner: 'neural' | 'classical' | 'tie';
+}
+
 export type WorkerInMessage =
   | { type: 'loadWeights'; weights: SerializedWeights }
   | { type: 'resetWeights'; seed?: number }
@@ -33,13 +52,26 @@ export type WorkerInMessage =
   | { type: 'updateConfig'; config: WorkerTrainConfig }
   | { type: 'pause' }
   | { type: 'requestWeights' }
-  | { type: 'benchmark'; difficulty: Difficulty; ruleMode: RuleMode; count: number };
+  | { type: 'benchmark'; difficulty: Difficulty; ruleMode: RuleMode; count: number }
+  | { type: 'startSuite'; difficulty: Difficulty; ruleMode: RuleMode; count: number }
+  | { type: 'stopSuite' };
 
 export type WorkerOutMessage =
   | { type: 'batch'; result: TrainBatchResult; weights?: SerializedWeights }
   | { type: 'weights'; weights: SerializedWeights }
   | { type: 'status'; running: boolean; stepsTrained: number }
-  | { type: 'benchmarkResult'; summary: BenchmarkSummary };
+  | { type: 'benchmarkResult'; summary: BenchmarkSummary }
+  | {
+      type: 'suiteProgress';
+      point: SuitePuzzlePoint;
+      completed: number;
+      total: number;
+      difficulty: Difficulty;
+      ruleMode: RuleMode;
+      stepsTrained: number;
+      done: boolean;
+    }
+  | { type: 'suiteStopped' };
 
 const net = new PipsNet(1337);
 let running = false;
@@ -51,12 +83,22 @@ let config: WorkerTrainConfig = {
 };
 let batchesSinceSync = 0;
 
+interface ActiveSuite {
+  difficulty: Difficulty;
+  ruleMode: RuleMode;
+  total: number;
+  completed: number;
+  baseSeed: number;
+  resumeTrainingAfter: boolean;
+}
+let activeSuite: ActiveSuite | null = null;
+
 function post(msg: WorkerOutMessage) {
   self.postMessage(msg);
 }
 
-function tick() {
-  if (!running) return;
+function tickTrain() {
+  if (!running || activeSuite) return;
   const result = trainOneBatch(net, {
     batchSize: config.batchSize,
     lr: config.lr,
@@ -73,8 +115,90 @@ function tick() {
     weights: includeWeights ? net.serialize(true) : undefined,
   });
 
-  if (running) {
-    setTimeout(tick, 0);
+  if (running && !activeSuite) {
+    setTimeout(tickTrain, 0);
+  }
+}
+
+function tickSuite() {
+  if (!activeSuite) return;
+  const s = activeSuite;
+  const idx = s.completed + 1;
+  const puzzle = generatePuzzle({
+    difficulty: s.difficulty,
+    ruleMode: s.ruleMode,
+    seed: s.baseSeed + idx * 1013,
+  });
+
+  const nRep = solveWithNeuralNet(puzzle, net, {
+    maxNodes: 800,
+    greedyOnly: false,
+    recordTrace: false,
+  });
+  const cRep = solveClassical(puzzle, {
+    maxNodes: 800,
+    greedyOnly: false,
+    recordTrace: false,
+  });
+
+  let winner: 'neural' | 'classical' | 'tie' = 'tie';
+  if (nRep.solved && !cRep.solved) {
+    winner = 'neural';
+  } else if (cRep.solved && !nRep.solved) {
+    winner = 'classical';
+  } else if (nRep.nodesExplored < cRep.nodesExplored) {
+    winner = 'neural';
+  } else if (cRep.nodesExplored < nRep.nodesExplored) {
+    winner = 'classical';
+  } else if (nRep.backtracks < cRep.backtracks) {
+    winner = 'neural';
+  } else if (cRep.backtracks < nRep.backtracks) {
+    winner = 'classical';
+  }
+
+  s.completed = idx;
+  const done = idx >= s.total;
+
+  const point: SuitePuzzlePoint = {
+    index: idx,
+    dominoes: puzzle.dominoes.length,
+    neuralSolved: nRep.solved,
+    classicalSolved: cRep.solved,
+    neuralSteps: nRep.nodesExplored,
+    classicalSteps: cRep.nodesExplored,
+    neuralBacktracks: nRep.backtracks,
+    classicalBacktracks: cRep.backtracks,
+    neuralWrongMoves: Math.max(0, nRep.totalDecisions - (nRep.solved ? puzzle.dominoes.length : 0)),
+    classicalWrongMoves: Math.max(
+      0,
+      cRep.totalDecisions - (cRep.solved ? puzzle.dominoes.length : 0),
+    ),
+    neuralZeroBt: nRep.solved && nRep.backtracks === 0,
+    classicalZeroBt: cRep.solved && cRep.backtracks === 0,
+    neuralMs: nRep.elapsedMs,
+    classicalMs: cRep.elapsedMs,
+    winner,
+  };
+
+  post({
+    type: 'suiteProgress',
+    point,
+    completed: idx,
+    total: s.total,
+    difficulty: s.difficulty,
+    ruleMode: s.ruleMode,
+    stepsTrained: net.stepsTrained,
+    done,
+  });
+
+  if (done) {
+    const resume = s.resumeTrainingAfter;
+    activeSuite = null;
+    if (resume && running) {
+      setTimeout(tickTrain, 0);
+    }
+  } else {
+    setTimeout(tickSuite, 0);
   }
 }
 
@@ -102,7 +226,7 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
         running = true;
         batchesSinceSync = 0;
         post({ type: 'status', running: true, stepsTrained: net.stepsTrained });
-        tick();
+        if (!activeSuite) tickTrain();
       }
       break;
     }
@@ -114,6 +238,27 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
     }
     case 'requestWeights': {
       post({ type: 'weights', weights: net.serialize(true) });
+      break;
+    }
+    case 'startSuite': {
+      activeSuite = {
+        difficulty: msg.difficulty,
+        ruleMode: msg.ruleMode,
+        total: msg.count,
+        completed: 0,
+        baseSeed: (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
+        resumeTrainingAfter: running,
+      };
+      tickSuite();
+      break;
+    }
+    case 'stopSuite': {
+      if (activeSuite) {
+        const resume = activeSuite.resumeTrainingAfter;
+        activeSuite = null;
+        post({ type: 'suiteStopped' });
+        if (resume && running) setTimeout(tickTrain, 0);
+      }
       break;
     }
     case 'benchmark': {
@@ -173,7 +318,7 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
 
       if (wasRunning) {
         running = true;
-        tick();
+        tickTrain();
       }
       break;
     }

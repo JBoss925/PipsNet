@@ -1126,3 +1126,172 @@ select {
   line-height: 1.45;
   margin: 0;
 }
+
+/* Left Main Column Stack (Solver Card + Random Puzzle Suite below Domino Tray) */
+.main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* Random Puzzle Suite Section */
+.suite-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.btn-suite-run {
+  min-width: 146px;
+}
+
+.suite-progress-track {
+  height: 4px;
+  background: var(--surface-muted);
+  width: 100%;
+  overflow: hidden;
+}
+
+.suite-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 120ms ease, opacity 180ms ease;
+}
+
+.suite-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.suite-readout-bar {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.suite-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  .suite-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.suite-svg {
+  width: 100%;
+  height: 124px;
+  display: block;
+  cursor: crosshair;
+}
+
+.mini-toggle {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mini-toggle.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(76, 63, 196, 0.4);
+}
+
+.suite-win-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suite-win-bar-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.suite-win-track {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--surface-muted);
+}
+
+.suite-win-track > div {
+  height: 100%;
+  transition: width 160ms ease;
+}
+
+.suite-agg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .suite-agg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.suite-agg-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.suite-agg-pair {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.val-neural {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.val-vs {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-subtle);
+}
+
+.val-classical {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.suite-agg-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.3;
+}

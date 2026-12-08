@@ -31,6 +31,7 @@ import { PRETRAINED_WEIGHTS } from './nn/pretrainedWeights';
 import { SolveReport, SolveStep, solveWithNeuralNet } from './nn/solver';
 import {
   BenchmarkSummary,
+  SuitePuzzlePoint,
   WorkerInMessage,
   WorkerOutMessage,
   WorkerTrainConfig,
@@ -39,6 +40,7 @@ import { PipsBoard } from './components/PipsBoard';
 import { DominoTile } from './components/DominoTile';
 import { TrainingLab } from './components/TrainingLab';
 import { TrainPoint } from './components/TrainingCharts';
+import { PuzzleSuite } from './components/PuzzleSuite';
 
 const INITIAL_TRAIN_CONFIG: WorkerTrainConfig = {
   lr: 0.003,
@@ -98,6 +100,16 @@ export const App: React.FC = () => {
   const [samplePlacedCount, setSamplePlacedCount] = useState<number>(0);
   const [benchmarking, setBenchmarking] = useState<boolean>(false);
   const [benchmark, setBenchmark] = useState<BenchmarkSummary | null>(null);
+
+  // Head-to-head Random Puzzle Suite state (PipsNet vs Classical)
+  const [suiteRunning, setSuiteRunning] = useState<boolean>(false);
+  const [suiteTotal, setSuiteTotal] = useState<number>(50);
+  const [suitePoints, setSuitePoints] = useState<SuitePuzzlePoint[]>([]);
+  const [suiteMeta, setSuiteMeta] = useState<{
+    difficulty: Difficulty;
+    ruleMode: RuleMode;
+    stepsTrained: number;
+  } | null>(null);
 
   const smoothRef = useRef({ loss: 0, pip: 0, edge: 0, move: 0, init: false });
   const batchTimestampsRef = useRef<number[]>([]);
@@ -185,6 +197,22 @@ export const App: React.FC = () => {
         case 'benchmarkResult': {
           setBenchmarking(false);
           setBenchmark(msg.summary);
+          break;
+        }
+        case 'suiteProgress': {
+          setSuitePoints((prev) => [...prev, msg.point]);
+          setSuiteMeta({
+            difficulty: msg.difficulty,
+            ruleMode: msg.ruleMode,
+            stepsTrained: msg.stepsTrained,
+          });
+          if (msg.done) {
+            setSuiteRunning(false);
+          }
+          break;
+        }
+        case 'suiteStopped': {
+          setSuiteRunning(false);
           break;
         }
       }
@@ -505,6 +533,26 @@ export const App: React.FC = () => {
     } satisfies WorkerInMessage);
   }, [difficulty, ruleMode]);
 
+  const handleStartSuite = useCallback(
+    (count: number) => {
+      setSuitePoints([]);
+      setSuiteTotal(count);
+      setSuiteRunning(true);
+      setSuiteMeta({ difficulty, ruleMode, stepsTrained });
+      workerRef.current?.postMessage({
+        type: 'startSuite',
+        difficulty,
+        ruleMode,
+        count,
+      } satisfies WorkerInMessage);
+    },
+    [difficulty, ruleMode, stepsTrained],
+  );
+
+  const handleStopSuite = useCallback(() => {
+    workerRef.current?.postMessage({ type: 'stopSuite' } satisfies WorkerInMessage);
+  }, []);
+
   const handleExportWeights = useCallback(() => {
     if (!netRef.current) return;
     const ser = netRef.current.serialize(true);
@@ -512,7 +560,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pipsai-weights-${ser.stepsTrained}steps.json`;
+    a.download = `pipsnet-weights-${ser.stepsTrained}steps.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, []);
@@ -578,10 +626,17 @@ export const App: React.FC = () => {
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
-            ⋮⋮
+            <svg width="24" height="24" viewBox="0 0 64 64" style={{ display: 'block' }}>
+              <circle cx="20" cy="14" r="6.2" fill="#ffffff" />
+              <circle cx="44" cy="14" r="6.2" fill="#ffffff" />
+              <circle cx="20" cy="32" r="6.2" fill="#ffffff" />
+              <circle cx="44" cy="32" r="6.2" fill="#ffffff" />
+              <circle cx="20" cy="50" r="6.2" fill="#ffffff" />
+              <circle cx="44" cy="50" r="6.2" fill="#ffffff" />
+            </svg>
           </div>
           <div>
-            <h1 className="brand-title">PipsAI</h1>
+            <h1 className="brand-title">PipsNet</h1>
             <div className="brand-sub">
               Tiny 15K-param Graph Neural Network Solver &amp; In-Browser Trainer for NYT Pips
             </div>
@@ -639,7 +694,8 @@ export const App: React.FC = () => {
 
       {/* Main Split Workspace */}
       <main className="workspace">
-        {/* LEFT: Interactive Puzzle Stage (Race or Single Board) */}
+        {/* LEFT COLUMN: Interactive Puzzle Stage + Random Puzzle Suite underneath */}
+        <div className="main-column">
         <section className="card">
           {/* Fixed 2-Row Toolbar — NEVER jumps or wraps when clicking Solve/Pause */}
           <div className="stage-top-bar">
@@ -1030,6 +1086,19 @@ export const App: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {/* Multi-Puzzle Head-to-Head Suite underneath the Domino Tray */}
+        <PuzzleSuite
+          difficulty={difficulty}
+          ruleMode={ruleMode}
+          running={suiteRunning}
+          totalTarget={suiteTotal}
+          points={suitePoints}
+          suiteMeta={suiteMeta}
+          onStart={handleStartSuite}
+          onStop={handleStopSuite}
+        />
+        </div>
 
         {/* RIGHT: In-Browser Training Lab */}
         <aside>
