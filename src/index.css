@@ -152,7 +152,7 @@ select {
 }
 
 .topbar {
-  background: linear-gradient(90deg, #741c56 0%, #4d1038 100%);
+  background: linear-gradient(0deg, #741c56 0%, #4d1038 100%);
   border-bottom: 1px solid #440e31;
   box-shadow: 0 2px 10px rgba(42, 8, 31, 0.22);
   padding: 12px 24px;
@@ -306,13 +306,13 @@ select {
 }
 
 .btn-accent {
-  background: linear-gradient(90deg, #7a1e5a 0%, #56133f 100%);
+  background: linear-gradient(180deg, #7a1e5a 0%, #56133f 100%);
   color: #fff;
   border-color: #56133f;
 }
 
 .btn-accent:hover:not(:disabled) {
-  background: linear-gradient(90deg, #641749 0%, #420d30 100%);
+  background: linear-gradient(180deg, #641749 0%, #420d30 100%);
   border-color: #420d30;
 }
 
