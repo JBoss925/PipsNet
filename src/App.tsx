@@ -974,7 +974,7 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Tactile Domino Tray with built-in New Puzzle button for quick spamming */}
+          {/* Tactile Domino Tray */}
           <div className="tray-section">
             <div className="tray-header">
               <span>
@@ -992,14 +992,6 @@ export const App: React.FC = () => {
                     Flip ({manualFlipped ? 'B|A' : 'A|B'})
                   </button>
                 )}
-                <button
-                  className="btn btn-sm btn-primary"
-                  onClick={() => handleNewPuzzle()}
-                  title="Generate a fresh puzzle right away"
-                >
-                  <RefreshCw size={12} />
-                  New Puzzle
-                </button>
               </div>
             </div>
 
