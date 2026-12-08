@@ -152,8 +152,8 @@ select {
 }
 
 .topbar {
-  background: #66174a;
-  border-bottom: 1px solid #50113a;
+  background: linear-gradient(90deg, #741c56 0%, #4d1038 100%);
+  border-bottom: 1px solid #440e31;
   box-shadow: 0 2px 10px rgba(42, 8, 31, 0.22);
   padding: 12px 24px;
   display: flex;
@@ -306,14 +306,14 @@ select {
 }
 
 .btn-accent {
-  background: var(--accent);
+  background: linear-gradient(90deg, #7a1e5a 0%, #56133f 100%);
   color: #fff;
-  border-color: var(--accent);
+  border-color: #56133f;
 }
 
 .btn-accent:hover:not(:disabled) {
-  background: #5c1544;
-  border-color: #5c1544;
+  background: linear-gradient(90deg, #641749 0%, #420d30 100%);
+  border-color: #420d30;
 }
 
 .btn-danger {
@@ -900,7 +900,7 @@ select {
 .prob-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: linear-gradient(90deg, #7a1e5a 0%, #56133f 100%);
   transition: width 140ms ease;
 }
 
@@ -1190,7 +1190,7 @@ select {
 
 .suite-progress-fill {
   height: 100%;
-  background: var(--accent);
+  background: linear-gradient(90deg, #7a1e5a 0%, #56133f 100%);
   transition: width 120ms ease, opacity 180ms ease;
 }
 
