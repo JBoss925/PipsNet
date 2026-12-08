@@ -224,7 +224,7 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
                   <PipFace
                     value={bestPip}
                     size={Math.round(cellSize * 0.44)}
-                    color="#721b54"
+                    color="#62257a"
                     opacity={Math.min(0.88, 0.22 + bestProb * 0.76)}
                   />
                   {!compact && (
@@ -261,8 +261,8 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
                   top: isH ? cy - thick / 2 : cy - len / 2,
                   width: isH ? len : thick,
                   height: isH ? thick : len,
-                  background: `rgba(114, 27, 84, ${Math.min(0.85, (p - 0.15) * 0.95).toFixed(2)})`,
-                  boxShadow: p > 0.65 ? '0 0 8px rgba(114, 27, 84, 0.4)' : 'none',
+                  background: `rgba(98, 37, 122, ${Math.min(0.85, (p - 0.15) * 0.95).toFixed(2)})`,
+                  boxShadow: p > 0.65 ? '0 0 8px rgba(98, 37, 122, 0.4)' : 'none',
                 }}
               />
             );

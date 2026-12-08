@@ -627,12 +627,12 @@ export const App: React.FC = () => {
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 64 64" style={{ display: 'block' }}>
-              <circle cx="20" cy="14" r="6.2" fill="#4d1038" />
-              <circle cx="44" cy="14" r="6.2" fill="#4d1038" />
-              <circle cx="20" cy="32" r="6.2" fill="#4d1038" />
-              <circle cx="44" cy="32" r="6.2" fill="#4d1038" />
-              <circle cx="20" cy="50" r="6.2" fill="#4d1038" />
-              <circle cx="44" cy="50" r="6.2" fill="#4d1038" />
+              <circle cx="20" cy="14" r="6.2" fill="#411652" />
+              <circle cx="44" cy="14" r="6.2" fill="#411652" />
+              <circle cx="20" cy="32" r="6.2" fill="#411652" />
+              <circle cx="44" cy="32" r="6.2" fill="#411652" />
+              <circle cx="20" cy="50" r="6.2" fill="#411652" />
+              <circle cx="44" cy="50" r="6.2" fill="#411652" />
             </svg>
           </div>
           <div>
