@@ -314,8 +314,8 @@ export const PuzzleSuite: React.FC<PuzzleSuiteProps> = ({
               <span>Search Steps per Puzzle</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div className="legend-inline">
-                  <span style={{ color: '#82174f' }}>
-                    <i className="legend-dot" style={{ background: '#82174f' }} />
+                  <span style={{ color: '#a81f66' }}>
+                    <i className="legend-dot" style={{ background: '#a81f66' }} />
                     PipsNet
                   </span>
                   <span style={{ color: '#d48216' }}>
@@ -395,7 +395,7 @@ export const PuzzleSuite: React.FC<PuzzleSuiteProps> = ({
                   <path
                     d={neuralStepsPath}
                     fill="none"
-                    stroke="#82174f"
+                    stroke="#a81f66"
                     strokeWidth={2.3}
                     strokeLinejoin="round"
                   />
@@ -436,7 +436,7 @@ export const PuzzleSuite: React.FC<PuzzleSuiteProps> = ({
                           strokeWidth={1}
                         />
                         <circle cx={x} cy={yC} r={3.5} fill="#d48216" stroke="#fff" strokeWidth={1.2} />
-                        <circle cx={x} cy={yN} r={4} fill="#82174f" stroke="#fff" strokeWidth={1.2} />
+                        <circle cx={x} cy={yN} r={4} fill="#a81f66" stroke="#fff" strokeWidth={1.2} />
                       </g>
                     );
                   })()}
@@ -450,8 +450,8 @@ export const PuzzleSuite: React.FC<PuzzleSuiteProps> = ({
             <div className="chart-head">
               <span>Backtracks / Wrong Moves per Puzzle</span>
               <div className="legend-inline">
-                <span style={{ color: '#82174f' }}>
-                  <i className="legend-dot" style={{ background: '#82174f' }} />
+                <span style={{ color: '#a81f66' }}>
+                  <i className="legend-dot" style={{ background: '#a81f66' }} />
                   PipsNet
                 </span>
                 <span style={{ color: '#d1453b' }}>
@@ -532,7 +532,7 @@ export const PuzzleSuite: React.FC<PuzzleSuiteProps> = ({
                         y={yN}
                         width={barW}
                         height={Math.max(p.neuralBacktracks > 0 ? 1.5 : 0.5, baseY - yN)}
-                        fill="#82174f"
+                        fill="#a81f66"
                         rx={1}
                       />
                     </g>
