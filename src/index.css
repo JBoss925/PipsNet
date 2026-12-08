@@ -175,7 +175,7 @@ select {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--ink);
+  background: var(--accent);
   color: #fff;
   display: grid;
   place-items: center;

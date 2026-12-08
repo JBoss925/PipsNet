@@ -685,7 +685,7 @@ export const App: React.FC = () => {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={() => handleNewPuzzle()}>
+          <button className="btn btn-accent" onClick={() => handleNewPuzzle()}>
             <RefreshCw size={14} />
             New Puzzle
           </button>
