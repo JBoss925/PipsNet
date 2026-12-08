@@ -152,9 +152,8 @@ select {
 }
 
 .topbar {
-  background: #4c3fc4;
-  border-bottom: 1px solid #3b30a1;
-  box-shadow: 0 2px 10px rgba(38, 30, 112, 0.2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   padding: 12px 24px;
   display: flex;
   align-items: center;
@@ -176,13 +175,13 @@ select {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: #ffffff;
-  color: #4c3fc4;
+  background: var(--accent);
+  color: #ffffff;
   display: grid;
   place-items: center;
   font-weight: 700;
   font-size: 16px;
-  box-shadow: 0 2px 6px rgba(27, 20, 88, 0.24);
+  box-shadow: var(--shadow-sm);
 }
 
 .brand-title {
@@ -192,12 +191,12 @@ select {
   letter-spacing: -0.02em;
   line-height: 1.1;
   margin: 0;
-  color: #ffffff;
+  color: var(--accent);
 }
 
 .brand-sub {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--ink-muted);
   margin-top: 1px;
 }
 
@@ -208,36 +207,8 @@ select {
   flex-wrap: wrap;
 }
 
-.topbar .segmented {
-  background: rgba(0, 0, 0, 0.22);
-  border-color: rgba(255, 255, 255, 0.18);
-}
-
-.topbar .segmented button {
-  color: rgba(255, 255, 255, 0.86);
-}
-
-.topbar .segmented button:hover:not(.active) {
-  color: #ffffff;
-}
-
 .topbar .segmented button.active {
-  background: #ffffff;
-  color: #4c3fc4;
-  box-shadow: 0 1px 3px rgba(27, 20, 88, 0.24);
-}
-
-.btn.btn-topbar-inverted {
-  background: #ffffff;
-  color: #4c3fc4;
-  border-color: #ffffff;
-  box-shadow: 0 1px 3px rgba(27, 20, 88, 0.22);
-}
-
-.btn.btn-topbar-inverted:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
-  color: #3b30a1;
+  color: var(--accent);
 }
 
 .segmented {
