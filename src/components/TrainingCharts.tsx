@@ -126,8 +126,8 @@ export const TrainingCharts: React.FC<TrainingChartsProps> = ({ history }) => {
         <div className="chart-head">
           <span>Live Accuracy (%)</span>
           <div className="legend-inline">
-            <span style={{ color: '#8f246b' }}>
-              <i className="legend-dot" style={{ background: '#8f246b' }} />
+            <span style={{ color: '#721b54' }}>
+              <i className="legend-dot" style={{ background: '#721b54' }} />
               Move {latest ? `${Math.round(latest.moveTop1 * 100)}%` : '—'}
             </span>
             <span style={{ color: '#247d52' }}>
@@ -167,7 +167,7 @@ export const TrainingCharts: React.FC<TrainingChartsProps> = ({ history }) => {
             <>
               <path d={pipPath} fill="none" stroke="#2467b0" strokeWidth={1.8} strokeLinejoin="round" />
               <path d={edgePath} fill="none" stroke="#247d52" strokeWidth={1.9} strokeLinejoin="round" />
-              <path d={movePath} fill="none" stroke="#8f246b" strokeWidth={2.2} strokeLinejoin="round" />
+              <path d={movePath} fill="none" stroke="#721b54" strokeWidth={2.2} strokeLinejoin="round" />
             </>
           )}
         </svg>
