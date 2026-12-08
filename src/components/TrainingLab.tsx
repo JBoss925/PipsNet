@@ -11,7 +11,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { Difficulty, PipsPuzzle, RuleMode } from '../pips/types';
-import { TOTAL_PARAMS, SerializedWeights } from '../nn/pipsNet';
+import {
+  MODEL_PRESET_LIST,
+  ModelSizeId,
+  PipsNetArch,
+  SerializedWeights,
+  matchPresetId,
+} from '../nn/pipsNet';
 import { BenchmarkSummary, WorkerTrainConfig } from '../nn/trainWorker';
 import { ProceduralPreview } from './ProceduralPreview';
 import { TrainPoint, TrainingCharts } from './TrainingCharts';
@@ -20,6 +26,8 @@ export interface TrainingLabProps {
   isTraining: boolean;
   stepsTrained: number;
   isPretrained: boolean;
+  activeArch: PipsNetArch;
+  totalParams: number;
   puzzlesSeen: number;
   batchesPerSec: number;
   config: WorkerTrainConfig;
@@ -30,6 +38,7 @@ export interface TrainingLabProps {
   benchmark: BenchmarkSummary | null;
   activeDifficulty: Difficulty;
   activeRuleMode: RuleMode;
+  onSelectModelSize: (sizeId: ModelSizeId) => void;
   onChangeConfig: (cfg: WorkerTrainConfig) => void;
   onToggleTrain: () => void;
   onResetRandom: () => void;
@@ -43,6 +52,8 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
   isTraining,
   stepsTrained,
   isPretrained,
+  activeArch,
+  totalParams,
   puzzlesSeen,
   batchesPerSec,
   config,
@@ -53,6 +64,7 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
   benchmark,
   activeDifficulty,
   activeRuleMode,
+  onSelectModelSize,
   onChangeConfig,
   onToggleTrain,
   onResetRandom,
@@ -64,6 +76,9 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
   const [previewLayer, setPreviewLayer] = useState<'both' | 'dominoes' | 'regions'>('both');
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activePresetId = matchPresetId(activeArch);
+  const sizeKb = Math.max(1, Math.round((totalParams * 2) / 1024));
 
   const statusPill = isTraining
     ? { cls: 'accent', text: 'Training Live (Web Worker)' }
@@ -108,11 +123,11 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
         <div className="stat-grid">
           <div className="stat-box">
             <div className="stat-label">Parameters</div>
-            <div className="stat-value">{TOTAL_PARAMS.toLocaleString()}</div>
+            <div className="stat-value">{totalParams.toLocaleString()}</div>
           </div>
           <div className="stat-box">
             <div className="stat-label">Model Size</div>
-            <div className="stat-value">~30 KB</div>
+            <div className="stat-value">~{sizeKb} KB</div>
           </div>
           <div className="stat-box">
             <div className="stat-label">Steps / Speed</div>
@@ -124,10 +139,46 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
           </div>
         </div>
 
+        {/* Model Parameter Size Selector */}
+        <div className="field">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <label>Model Parameter Size</label>
+            <span style={{ fontSize: 11, color: 'var(--ink-subtle)', fontFamily: 'var(--font-mono)' }}>
+              H={activeArch.hDim} · {activeArch.mpSteps} MP steps
+            </span>
+          </div>
+          <div className="size-preset-grid" role="group" aria-label="Model parameter size">
+            {MODEL_PRESET_LIST.map((preset) => {
+              const active = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`size-preset-btn${active ? ' active' : ''}`}
+                  onClick={() => onSelectModelSize(preset.id)}
+                  title={`${preset.label} — ${preset.totalParams.toLocaleString()} parameters${preset.hasPretrained ? ' (bundled pretrained checkpoint available)' : ' (initializes random weights for browser training)'}`}
+                >
+                  <span className="size-preset-count">{preset.shortLabel}</span>
+                  <span className="size-preset-name">
+                    {preset.id === 'micro'
+                      ? 'Micro'
+                      : preset.id === 'standard'
+                        ? 'Std ★'
+                        : preset.id === 'large'
+                          ? 'Large'
+                          : 'XL'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <p className="hint-text">
-          <strong>PipsNet</strong> is a 4-step recurrent Graph Neural Network running pure
-          Float32 backpropagation + AdamW in a Web Worker. Reset to random weights to watch
-          it learn from scratch on procedurally generated puzzles!
+          <strong>PipsNet</strong> is a {activeArch.mpSteps}-step recurrent Graph Neural Network
+          (H={activeArch.hDim}) running pure Float32 backpropagation + AdamW in a Web Worker.
+          Switch sizes to train smaller or larger models from scratch, or click{' '}
+          <strong>Pretrained</strong> for the bundled 15.4K checkpoint.
         </p>
 
         {/* Primary Training Controls */}
@@ -143,7 +194,7 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
           <button
             className="btn"
             onClick={onResetRandom}
-            title="Re-initialize all 15,408 weights randomly so you can watch training from scratch"
+            title={`Re-initialize all ${totalParams.toLocaleString()} weights randomly so you can watch training from scratch`}
           >
             <RotateCcw size={14} />
             Random Init
@@ -151,7 +202,7 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
           <button
             className="btn"
             onClick={onLoadPretrained}
-            title="Restore bundled 1,800-step pretrained checkpoint"
+            title="Restore bundled 15.4K 1,800-step pretrained checkpoint"
           >
             <Sparkles size={14} />
             Pretrained

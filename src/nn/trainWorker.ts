@@ -2,7 +2,7 @@
 import { Difficulty, RuleMode } from '../pips/types';
 import { generatePuzzle } from '../pips/generator';
 import { solveClassical } from '../pips/classicalSolver';
-import { PipsNet, SerializedWeights } from './pipsNet';
+import { PipsNet, PipsNetArch, SerializedWeights } from './pipsNet';
 import { TrainBatchResult, trainOneBatch } from './trainer';
 import { solveWithNeuralNet } from './solver';
 
@@ -48,6 +48,7 @@ export interface SuitePuzzlePoint {
 export type WorkerInMessage =
   | { type: 'loadWeights'; weights: SerializedWeights }
   | { type: 'resetWeights'; seed?: number }
+  | { type: 'setArch'; arch: PipsNetArch; seed?: number }
   | { type: 'start'; config: WorkerTrainConfig }
   | { type: 'updateConfig'; config: WorkerTrainConfig }
   | { type: 'pause' }
@@ -214,6 +215,14 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
       net.resetWeights(msg.seed);
       post({ type: 'weights', weights: net.serialize(true) });
       post({ type: 'status', running, stepsTrained: net.stepsTrained });
+      break;
+    }
+    case 'setArch': {
+      running = false;
+      activeSuite = null;
+      net.setArch(msg.arch, msg.seed);
+      post({ type: 'weights', weights: net.serialize(true) });
+      post({ type: 'status', running: false, stepsTrained: net.stepsTrained });
       break;
     }
     case 'updateConfig': {

@@ -1005,6 +1005,54 @@ select {
   white-space: nowrap;
 }
 
+/* Model Parameter Size Presets */
+.size-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.size-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.size-preset-btn:hover:not(.active) {
+  background: #eae4da;
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.size-preset-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.size-preset-count {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.size-preset-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.88;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

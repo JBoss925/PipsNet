@@ -26,7 +26,15 @@ import {
 import { generatePuzzle } from './pips/generator';
 import { isPuzzleSolved } from './pips/validator';
 import { solveClassical } from './pips/classicalSolver';
-import { PipsNet, SerializedWeights } from './nn/pipsNet';
+import {
+  DEFAULT_ARCH,
+  MODEL_PRESETS,
+  ModelSizeId,
+  PipsNet,
+  PipsNetArch,
+  SerializedWeights,
+  formatParamCount,
+} from './nn/pipsNet';
 import { PRETRAINED_WEIGHTS } from './nn/pretrainedWeights';
 import { SolveReport, SolveStep, solveWithNeuralNet } from './nn/solver';
 import {
@@ -68,6 +76,8 @@ export const App: React.FC = () => {
   const [weightsVersion, setWeightsVersion] = useState(0);
   const [stepsTrained, setStepsTrained] = useState<number>(PRETRAINED_WEIGHTS.stepsTrained);
   const [isPretrained, setIsPretrained] = useState<boolean>(true);
+  const [activeArch, setActiveArch] = useState<PipsNetArch>(DEFAULT_ARCH);
+  const [totalParams, setTotalParams] = useState<number>(PRETRAINED_WEIGHTS.arch.totalParams);
 
   // View mode: Simultaneous Side-by-Side Race (PipsNet vs Classical) or Single Large Board
   const [raceMode, setRaceMode] = useState<boolean>(true);
@@ -184,6 +194,8 @@ export const App: React.FC = () => {
         case 'weights': {
           if (netRef.current) {
             netRef.current.loadSerialized(msg.weights);
+            setActiveArch(netRef.current.arch);
+            setTotalParams(netRef.current.totalParams);
             setStepsTrained(msg.weights.stepsTrained);
             setWeightsVersion((v) => v + 1);
           }
@@ -508,10 +520,39 @@ export const App: React.FC = () => {
     workerRef.current?.postMessage({ type: 'resetWeights' } satisfies WorkerInMessage);
   }, [clearTrace]);
 
+  const handleSelectModelSize = useCallback(
+    (sizeId: ModelSizeId) => {
+      const preset = MODEL_PRESETS[sizeId];
+      clearTrace();
+      setIsTraining(false);
+      setSuiteRunning(false);
+      setTrainHistory([]);
+      setPuzzlesSeen(0);
+      setBenchmark(null);
+      smoothRef.current = { loss: 0, pip: 0, edge: 0, move: 0, init: false };
+
+      if (netRef.current) {
+        netRef.current.setArch(preset.arch);
+        setActiveArch(netRef.current.arch);
+        setTotalParams(netRef.current.totalParams);
+        setWeightsVersion((v) => v + 1);
+      }
+      setStepsTrained(0);
+      setIsPretrained(false);
+      workerRef.current?.postMessage({
+        type: 'setArch',
+        arch: preset.arch,
+      } satisfies WorkerInMessage);
+    },
+    [clearTrace],
+  );
+
   const handleLoadPretrained = useCallback(() => {
     clearTrace();
     if (netRef.current) {
       netRef.current.loadSerialized(PRETRAINED_WEIGHTS);
+      setActiveArch(netRef.current.arch);
+      setTotalParams(netRef.current.totalParams);
       setWeightsVersion((v) => v + 1);
     }
     setStepsTrained(PRETRAINED_WEIGHTS.stepsTrained);
@@ -570,6 +611,8 @@ export const App: React.FC = () => {
       clearTrace();
       if (netRef.current) {
         netRef.current.loadSerialized(weights);
+        setActiveArch(netRef.current.arch);
+        setTotalParams(netRef.current.totalParams);
         setWeightsVersion((v) => v + 1);
       }
       setStepsTrained(weights.stepsTrained ?? 0);
@@ -638,7 +681,7 @@ export const App: React.FC = () => {
           <div>
             <h1 className="brand-title">PipsNet</h1>
             <div className="brand-sub">
-              Tiny 15K-param Graph Neural Network Solver &amp; In-Browser Trainer for NYT Pips
+              {formatParamCount(totalParams)}-param Graph Neural Network Solver &amp; In-Browser Trainer for NYT Pips
             </div>
           </div>
         </div>
@@ -1106,6 +1149,8 @@ export const App: React.FC = () => {
             isTraining={isTraining}
             stepsTrained={stepsTrained}
             isPretrained={isPretrained}
+            activeArch={activeArch}
+            totalParams={totalParams}
             puzzlesSeen={puzzlesSeen}
             batchesPerSec={batchesPerSec}
             config={trainConfig}
@@ -1116,6 +1161,7 @@ export const App: React.FC = () => {
             benchmark={benchmark}
             activeDifficulty={difficulty}
             activeRuleMode={ruleMode}
+            onSelectModelSize={handleSelectModelSize}
             onChangeConfig={handleChangeConfig}
             onToggleTrain={handleToggleTrain}
             onResetRandom={handleResetRandom}

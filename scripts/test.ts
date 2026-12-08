@@ -1,7 +1,7 @@
 import { generatePuzzle } from '../src/pips/generator';
 import { applyPlacement, createEmptyState } from '../src/pips/types';
 import { isPuzzleSolved } from '../src/pips/validator';
-import { PipsNet, TOTAL_PARAMS } from '../src/nn/pipsNet';
+import { MODEL_PRESET_LIST, PipsNet, TOTAL_PARAMS } from '../src/nn/pipsNet';
 import { trainOneBatch } from '../src/nn/trainer';
 import { solveWithNeuralNet } from '../src/nn/solver';
 import { solveClassical } from '../src/pips/classicalSolver';
@@ -30,24 +30,23 @@ for (const diff of ['easy', 'medium', 'hard'] as const) {
 }
 console.log('[PASS] Procedural puzzle generation & validation (60 puzzles)');
 
-// 2. Finite-difference numerical gradient check on PipsNet analytical backprop!
-{
+// 2. Finite-difference numerical gradient check across ALL model size presets!
+for (const preset of MODEL_PRESET_LIST) {
   const puzzle = generatePuzzle({ difficulty: 'easy', ruleMode: 'full', seed: 42 });
   const state = createEmptyState(puzzle);
   applyPlacement(state, puzzle.solution![0]);
 
-  const net = new PipsNet(123);
+  const net = new PipsNet(123, preset.arch);
   net.zeroGrad();
   net.backwardExample(puzzle, state, puzzle.solution!, 1.0);
   const analytic = new Float32Array(net.grads);
 
-  // Sample 80 parameters spread evenly across ALL weight matrices and biases
   const eps = 1e-3;
   let maxRelErr = 0;
   let checked = 0;
-  const step = Math.max(1, Math.floor(TOTAL_PARAMS / 80));
+  const step = Math.max(1, Math.floor(net.totalParams / 48));
 
-  for (let idx = 0; idx < TOTAL_PARAMS; idx += step) {
+  for (let idx = 0; idx < net.totalParams; idx += step) {
     const orig = net.params[idx];
 
     net.params[idx] = orig + eps;
@@ -67,21 +66,26 @@ console.log('[PASS] Procedural puzzle generation & validation (60 puzzles)');
     if (relErr > maxRelErr) maxRelErr = relErr;
     checked++;
   }
-  console.log(`[PASS] Gradient check (${checked} params sampled across all layers): maxRelErr = ${maxRelErr.toExponential(3)}`);
-  assert(maxRelErr < 2e-2, `Gradient check failed! maxRelErr=${maxRelErr}`);
+  console.log(
+    `[PASS] Gradient check [${preset.label}] (${checked}/${net.totalParams} params): maxRelErr = ${maxRelErr.toExponential(3)}`,
+  );
+  assert(maxRelErr < 2e-2, `Gradient check failed for ${preset.id}! maxRelErr=${maxRelErr}`);
 }
 
-// 3. Test weight serialization round-trip
+// 3. Test dynamic architecture weight serialization round-trip (Micro -> XL -> Standard)
 {
-  const net1 = new PipsNet(77);
-  const ser = net1.serialize(true);
-  const net2 = new PipsNet(999);
-  net2.loadSerialized(ser);
+  const netXL = new PipsNet(77, MODEL_PRESET_LIST[3].arch);
+  const serXL = netXL.serialize(true);
+  const netDyn = new PipsNet(999, MODEL_PRESET_LIST[0].arch);
+  netDyn.loadSerialized(serXL);
+  assert(netDyn.totalParams === netXL.totalParams, 'Dynamic resize on loadSerialized failed');
   let maxDiff = 0;
-  for (let i = 0; i < TOTAL_PARAMS; i++) {
-    maxDiff = Math.max(maxDiff, Math.abs(net1.params[i] - net2.params[i]));
+  for (let i = 0; i < netXL.totalParams; i++) {
+    maxDiff = Math.max(maxDiff, Math.abs(netXL.params[i] - netDyn.params[i]));
   }
-  console.log(`[PASS] Int16 serialization round-trip (${(ser.data.length / 1024).toFixed(1)} KB b64, maxDiff=${maxDiff.toExponential(2)})`);
+  console.log(
+    `[PASS] Dynamic Int16 serialization round-trip (${netXL.totalParams} params, ${(serXL.data.length / 1024).toFixed(1)} KB b64, maxDiff=${maxDiff.toExponential(2)})`,
+  );
   assert(maxDiff < 1e-3, 'Serialization error too high');
 }
 

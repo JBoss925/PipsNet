@@ -8,59 +8,175 @@ import { createRng } from '../pips/generator';
 
 export const F_CELL = 48;
 export const F_POOL = 28;
-export const H_DIM = 32;
-export const MP_STEPS = 4;
-export const H_PIP = 24;
-export const H_EDGE = 24;
-export const EDGE_IN = 2 * H_DIM + 1;
 
-interface ParamSpec {
+export interface PipsNetArch {
+  fCell: number;
+  fPool: number;
+  hDim: number;
+  mpSteps: number;
+  hPip: number;
+  hEdge: number;
+}
+
+export type ModelSizeId = 'micro' | 'standard' | 'large' | 'xl';
+
+export interface ModelPreset {
+  id: ModelSizeId;
+  label: string;
+  shortLabel: string;
+  arch: PipsNetArch;
+  totalParams: number;
+  hasPretrained?: boolean;
+}
+
+export interface ParamSpec {
   name: string;
   size: number;
   fanIn: number;
   isBias?: boolean;
 }
 
-const PARAM_SPECS: ParamSpec[] = [
-  { name: 'W_pool', size: H_DIM * F_POOL, fanIn: F_POOL },
-  { name: 'b_pool', size: H_DIM, fanIn: 1, isBias: true },
-  { name: 'W_in', size: H_DIM * F_CELL, fanIn: F_CELL },
-  { name: 'b_in', size: H_DIM, fanIn: 1, isBias: true },
-  { name: 'W_self', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'W_gs', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'W_gd', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'W_reg', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'W_glob', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'W_x0', size: H_DIM * H_DIM, fanIn: H_DIM },
-  { name: 'b_msg', size: H_DIM, fanIn: 1, isBias: true },
-  { name: 'W_z', size: H_DIM * (2 * H_DIM), fanIn: 2 * H_DIM },
-  { name: 'b_z', size: H_DIM, fanIn: 1, isBias: true },
-  { name: 'W_h', size: H_DIM * (2 * H_DIM), fanIn: 2 * H_DIM },
-  { name: 'b_h', size: H_DIM, fanIn: 1, isBias: true },
-  { name: 'W_p1', size: H_PIP * H_DIM, fanIn: H_DIM },
-  { name: 'b_p1', size: H_PIP, fanIn: 1, isBias: true },
-  { name: 'W_p2', size: 7 * H_PIP, fanIn: H_PIP },
-  { name: 'b_p2', size: 7, fanIn: 1, isBias: true },
-  { name: 'W_e1', size: H_EDGE * EDGE_IN, fanIn: EDGE_IN },
-  { name: 'b_e1', size: H_EDGE, fanIn: 1, isBias: true },
-  { name: 'W_e2', size: H_EDGE, fanIn: H_EDGE },
-  { name: 'b_e2', size: 1, fanIn: 1, isBias: true },
+export interface ArchLayout {
+  arch: PipsNetArch;
+  edgeIn: number;
+  specs: ParamSpec[];
+  offsets: Record<string, number>;
+  totalParams: number;
+}
+
+export function computeArchLayout(arch: PipsNetArch): ArchLayout {
+  const { fCell, fPool, hDim, hPip, hEdge } = arch;
+  const edgeIn = 2 * hDim + 1;
+
+  const specs: ParamSpec[] = [
+    { name: 'W_pool', size: hDim * fPool, fanIn: fPool },
+    { name: 'b_pool', size: hDim, fanIn: 1, isBias: true },
+    { name: 'W_in', size: hDim * fCell, fanIn: fCell },
+    { name: 'b_in', size: hDim, fanIn: 1, isBias: true },
+    { name: 'W_self', size: hDim * hDim, fanIn: hDim },
+    { name: 'W_gs', size: hDim * hDim, fanIn: hDim },
+    { name: 'W_gd', size: hDim * hDim, fanIn: hDim },
+    { name: 'W_reg', size: hDim * hDim, fanIn: hDim },
+    { name: 'W_glob', size: hDim * hDim, fanIn: hDim },
+    { name: 'W_x0', size: hDim * hDim, fanIn: hDim },
+    { name: 'b_msg', size: hDim, fanIn: 1, isBias: true },
+    { name: 'W_z', size: hDim * (2 * hDim), fanIn: 2 * hDim },
+    { name: 'b_z', size: hDim, fanIn: 1, isBias: true },
+    { name: 'W_h', size: hDim * (2 * hDim), fanIn: 2 * hDim },
+    { name: 'b_h', size: hDim, fanIn: 1, isBias: true },
+    { name: 'W_p1', size: hPip * hDim, fanIn: hDim },
+    { name: 'b_p1', size: hPip, fanIn: 1, isBias: true },
+    { name: 'W_p2', size: 7 * hPip, fanIn: hPip },
+    { name: 'b_p2', size: 7, fanIn: 1, isBias: true },
+    { name: 'W_e1', size: hEdge * edgeIn, fanIn: edgeIn },
+    { name: 'b_e1', size: hEdge, fanIn: 1, isBias: true },
+    { name: 'W_e2', size: hEdge, fanIn: hEdge },
+    { name: 'b_e2', size: 1, fanIn: 1, isBias: true },
+  ];
+
+  const offsets: Record<string, number> = {};
+  let totalParams = 0;
+  for (const s of specs) {
+    offsets[s.name] = totalParams;
+    totalParams += s.size;
+  }
+
+  return { arch: { ...arch }, edgeIn, specs, offsets, totalParams };
+}
+
+export const DEFAULT_ARCH: PipsNetArch = {
+  fCell: F_CELL,
+  fPool: F_POOL,
+  hDim: 32,
+  mpSteps: 4,
+  hPip: 24,
+  hEdge: 24,
+};
+
+function makePreset(
+  id: ModelSizeId,
+  label: string,
+  shortLabel: string,
+  arch: PipsNetArch,
+  hasPretrained = false,
+): ModelPreset {
+  return {
+    id,
+    label,
+    shortLabel,
+    arch,
+    totalParams: computeArchLayout(arch).totalParams,
+    hasPretrained,
+  };
+}
+
+export const MODEL_PRESETS: Record<ModelSizeId, ModelPreset> = {
+  micro: makePreset('micro', 'Micro (4.6K · 3 MP)', '4.6K', {
+    fCell: F_CELL,
+    fPool: F_POOL,
+    hDim: 16,
+    mpSteps: 3,
+    hPip: 12,
+    hEdge: 12,
+  }),
+  standard: makePreset(
+    'standard',
+    'Standard (15.4K · 4 MP)',
+    '15.4K',
+    DEFAULT_ARCH,
+    true,
+  ),
+  large: makePreset('large', 'Large (31.9K · 4 MP)', '31.9K', {
+    fCell: F_CELL,
+    fPool: F_POOL,
+    hDim: 48,
+    mpSteps: 4,
+    hPip: 32,
+    hEdge: 32,
+  }),
+  xl: makePreset('xl', 'XL (55.9K · 5 MP)', '55.9K', {
+    fCell: F_CELL,
+    fPool: F_POOL,
+    hDim: 64,
+    mpSteps: 5,
+    hPip: 48,
+    hEdge: 48,
+  }),
+};
+
+export const MODEL_PRESET_LIST: ModelPreset[] = [
+  MODEL_PRESETS.micro,
+  MODEL_PRESETS.standard,
+  MODEL_PRESETS.large,
+  MODEL_PRESETS.xl,
 ];
 
-export const TOTAL_PARAMS = PARAM_SPECS.reduce((acc, s) => acc + s.size, 0);
-
-interface Offsets {
-  [key: string]: number;
-}
-
-const OFFSETS: Offsets = {};
-{
-  let off = 0;
-  for (const spec of PARAM_SPECS) {
-    OFFSETS[spec.name] = off;
-    off += spec.size;
+export function matchPresetId(arch: PipsNetArch): ModelSizeId | 'custom' {
+  for (const p of MODEL_PRESET_LIST) {
+    if (
+      p.arch.hDim === arch.hDim &&
+      p.arch.mpSteps === arch.mpSteps &&
+      p.arch.hPip === arch.hPip &&
+      p.arch.hEdge === arch.hEdge
+    ) {
+      return p.id;
+    }
   }
+  return 'custom';
 }
+
+export function formatParamCount(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  return String(n);
+}
+
+// Backwards-compatible default architecture constants (15,408 params)
+export const H_DIM = DEFAULT_ARCH.hDim;
+export const MP_STEPS = DEFAULT_ARCH.mpSteps;
+export const H_PIP = DEFAULT_ARCH.hPip;
+export const H_EDGE = DEFAULT_ARCH.hEdge;
+export const EDGE_IN = 2 * H_DIM + 1;
+export const TOTAL_PARAMS = MODEL_PRESETS.standard.totalParams;
 
 export interface ExtractedFeatures {
   numCells: number;
@@ -118,17 +234,8 @@ export interface LossMetrics {
 
 export interface SerializedWeights {
   version: number;
-  arch: {
-    fCell: number;
-    fPool: number;
-    hDim: number;
-    mpSteps: number;
-    hPip: number;
-    hEdge: number;
-    totalParams: number;
-  };
+  arch: PipsNetArch & { totalParams: number };
   stepsTrained: number;
-  /** Base64-encoded Int16 quantized or Float32 raw weights */
   encoding: 'float32-b64' | 'int16-b64';
   scale?: number;
   data: string;
@@ -243,7 +350,6 @@ export function extractFeatures(puzzle: PipsPuzzle, state: BoardState): Extracte
         const meanNeeded = remTarget / denom;
         cellFeatures[base + 25] = Math.max(-1, Math.min(2, meanNeeded / 6));
 
-        // Continuous RBF encoding of the region's implied target value over pips 0..6
         const center =
           ctype === 'lt' ? meanNeeded - 0.75 : ctype === 'gt' ? meanNeeded + 0.75 : meanNeeded;
         const sigmaSq = ctype === 'sum' && uCnt === 1 ? 0.45 : 1.15;
@@ -283,32 +389,50 @@ export function extractFeatures(puzzle: PipsPuzzle, state: BoardState): Extracte
 }
 
 /**
- * Lightweight Recurrent Constraint-Graph Neural Network (~15.4K parameters)
- * with exact analytical backpropagation and Adam optimizer.
+ * Lightweight Recurrent Constraint-Graph Neural Network with configurable capacity
+ * (~4.6K to ~55.9K parameters), exact analytical backpropagation, and AdamW optimizer.
  */
 export class PipsNet {
+  public layout: ArchLayout;
   public params: Float32Array;
   public grads: Float32Array;
   public m: Float32Array;
   public v: Float32Array;
   public stepsTrained: number;
 
-  constructor(seed?: number) {
-    this.params = new Float32Array(TOTAL_PARAMS);
-    this.grads = new Float32Array(TOTAL_PARAMS);
-    this.m = new Float32Array(TOTAL_PARAMS);
-    this.v = new Float32Array(TOTAL_PARAMS);
+  constructor(seed?: number, arch: PipsNetArch = DEFAULT_ARCH) {
+    this.layout = computeArchLayout(arch);
+    this.params = new Float32Array(this.layout.totalParams);
+    this.grads = new Float32Array(this.layout.totalParams);
+    this.m = new Float32Array(this.layout.totalParams);
+    this.v = new Float32Array(this.layout.totalParams);
     this.stepsTrained = 0;
+    this.resetWeights(seed);
+  }
+
+  public get arch(): PipsNetArch {
+    return this.layout.arch;
+  }
+
+  public get totalParams(): number {
+    return this.layout.totalParams;
+  }
+
+  public setArch(arch: PipsNetArch, seed?: number): void {
+    this.layout = computeArchLayout(arch);
+    this.params = new Float32Array(this.layout.totalParams);
+    this.grads = new Float32Array(this.layout.totalParams);
+    this.m = new Float32Array(this.layout.totalParams);
+    this.v = new Float32Array(this.layout.totalParams);
     this.resetWeights(seed);
   }
 
   public resetWeights(seed?: number): void {
     const rng = createRng(seed ?? (Date.now() ^ 0x51a9c3));
-    for (const spec of PARAM_SPECS) {
-      const off = OFFSETS[spec.name];
+    for (const spec of this.layout.specs) {
+      const off = this.layout.offsets[spec.name];
       if (spec.isBias) {
         this.params.fill(0, off, off + spec.size);
-        // Slightly negative initial forget/update gate bias so initial GRU keeps stable memory
         if (spec.name === 'b_z') {
           this.params.fill(-0.5, off, off + spec.size);
         }
@@ -326,7 +450,7 @@ export class PipsNet {
   }
 
   public clone(): PipsNet {
-    const copy = new PipsNet(1);
+    const copy = new PipsNet(1, this.layout.arch);
     copy.params.set(this.params);
     copy.m.set(this.m);
     copy.v.set(this.v);
@@ -344,33 +468,37 @@ export class PipsNet {
     const E = feats.numEdges;
     const P = this.params;
 
-    const wPoolOff = OFFSETS.W_pool;
-    const bPoolOff = OFFSETS.b_pool;
-    const wInOff = OFFSETS.W_in;
-    const bInOff = OFFSETS.b_in;
-    const wSelfOff = OFFSETS.W_self;
-    const wGsOff = OFFSETS.W_gs;
-    const wGdOff = OFFSETS.W_gd;
-    const wRegOff = OFFSETS.W_reg;
-    const wGlobOff = OFFSETS.W_glob;
-    const wX0Off = OFFSETS.W_x0;
-    const bMsgOff = OFFSETS.b_msg;
-    const wZOff = OFFSETS.W_z;
-    const bZOff = OFFSETS.b_z;
-    const wHOff = OFFSETS.W_h;
-    const bHOff = OFFSETS.b_h;
-    const wP1Off = OFFSETS.W_p1;
-    const bP1Off = OFFSETS.b_p1;
-    const wP2Off = OFFSETS.W_p2;
-    const bP2Off = OFFSETS.b_p2;
-    const wE1Off = OFFSETS.W_e1;
-    const bE1Off = OFFSETS.b_e1;
-    const wE2Off = OFFSETS.W_e2;
-    const bE2Off = OFFSETS.b_e2;
+    const { hDim: H, mpSteps: T, hPip: HP, hEdge: HE } = this.layout.arch;
+    const edgeIn = this.layout.edgeIn;
+    const O = this.layout.offsets;
+
+    const wPoolOff = O.W_pool;
+    const bPoolOff = O.b_pool;
+    const wInOff = O.W_in;
+    const bInOff = O.b_in;
+    const wSelfOff = O.W_self;
+    const wGsOff = O.W_gs;
+    const wGdOff = O.W_gd;
+    const wRegOff = O.W_reg;
+    const wGlobOff = O.W_glob;
+    const wX0Off = O.W_x0;
+    const bMsgOff = O.b_msg;
+    const wZOff = O.W_z;
+    const bZOff = O.b_z;
+    const wHOff = O.W_h;
+    const bHOff = O.b_h;
+    const wP1Off = O.W_p1;
+    const bP1Off = O.b_p1;
+    const wP2Off = O.W_p2;
+    const bP2Off = O.b_p2;
+    const wE1Off = O.W_e1;
+    const bE1Off = O.b_e1;
+    const wE2Off = O.W_e2;
+    const bE2Off = O.b_e2;
 
     // 1. Domino pool embedding
-    const pCtx = new Float32Array(H_DIM);
-    for (let o = 0; o < H_DIM; o++) {
+    const pCtx = new Float32Array(H);
+    for (let o = 0; o < H; o++) {
       let s = P[bPoolOff + o];
       const row = wPoolOff + o * F_POOL;
       for (let i = 0; i < F_POOL; i++) {
@@ -381,11 +509,11 @@ export class PipsNet {
     }
 
     // 2. Initial cell encoding h0 = tanh(W_in x_c + b_in + pCtx)
-    const h0 = new Float32Array(C * H_DIM);
+    const h0 = new Float32Array(C * H);
     for (let c = 0; c < C; c++) {
       const xBase = c * F_CELL;
-      const hBase = c * H_DIM;
-      for (let o = 0; o < H_DIM; o++) {
+      const hBase = c * H;
+      for (let o = 0; o < H; o++) {
         let s = P[bInOff + o] + pCtx[o];
         const row = wInOff + o * F_CELL;
         for (let i = 0; i < F_CELL; i++) {
@@ -397,71 +525,69 @@ export class PipsNet {
     }
 
     // Precompute W_x0 * h0 once (reused at every recurrent step)
-    const mX0 = new Float32Array(C * H_DIM);
+    const mX0 = new Float32Array(C * H);
     for (let c = 0; c < C; c++) {
-      const hBase = c * H_DIM;
-      for (let o = 0; o < H_DIM; o++) {
+      const hBase = c * H;
+      for (let o = 0; o < H; o++) {
         let s = 0;
-        const row = wX0Off + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) {
+        const row = wX0Off + o * H;
+        for (let i = 0; i < H; i++) {
           s += P[row + i] * h0[hBase + i];
         }
         mX0[hBase + o] = s;
       }
     }
 
-    const hStates: Float32Array[] = new Array(MP_STEPS + 1);
+    const hStates: Float32Array[] = new Array(T + 1);
     hStates[0] = new Float32Array(h0);
 
-    const gVecs: Float32Array[] = new Array(MP_STEPS);
-    const mSelfArr: Float32Array[] = new Array(MP_STEPS);
-    const mGsArr: Float32Array[] = new Array(MP_STEPS);
-    const mGdArr: Float32Array[] = new Array(MP_STEPS);
-    const mRegArr: Float32Array[] = new Array(MP_STEPS);
-    const aggArr: Float32Array[] = new Array(MP_STEPS);
-    const zGateArr: Float32Array[] = new Array(MP_STEPS);
-    const candArr: Float32Array[] = new Array(MP_STEPS);
+    const gVecs: Float32Array[] = new Array(T);
+    const mSelfArr: Float32Array[] = new Array(T);
+    const mGsArr: Float32Array[] = new Array(T);
+    const mGdArr: Float32Array[] = new Array(T);
+    const mRegArr: Float32Array[] = new Array(T);
+    const aggArr: Float32Array[] = new Array(T);
+    const zGateArr: Float32Array[] = new Array(T);
+    const candArr: Float32Array[] = new Array(T);
 
     // 3. Recurrent Message Passing iterations
-    for (let t = 0; t < MP_STEPS; t++) {
+    for (let t = 0; t < T; t++) {
       const hCur = hStates[t];
-      const hNext = new Float32Array(C * H_DIM);
-      const gVec = new Float32Array(H_DIM);
+      const hNext = new Float32Array(C * H);
+      const gVec = new Float32Array(H);
 
       if (feats.unplacedCount > 0) {
         const invU = 1 / feats.unplacedCount;
         for (let c = 0; c < C; c++) {
           if (!feats.unplacedMask[c]) continue;
-          const hBase = c * H_DIM;
-          for (let i = 0; i < H_DIM; i++) gVec[i] += hCur[hBase + i] * invU;
+          const hBase = c * H;
+          for (let i = 0; i < H; i++) gVec[i] += hCur[hBase + i] * invU;
         }
       }
       gVecs[t] = gVec;
 
-      // Global projection
-      const mGlob = new Float32Array(H_DIM);
-      for (let o = 0; o < H_DIM; o++) {
+      const mGlob = new Float32Array(H);
+      for (let o = 0; o < H; o++) {
         let s = 0;
-        const row = wGlobOff + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) s += P[row + i] * gVec[i];
+        const row = wGlobOff + o * H;
+        for (let i = 0; i < H; i++) s += P[row + i] * gVec[i];
         mGlob[o] = s;
       }
 
-      // Per-node linear projections for messages
-      const mSelf = new Float32Array(C * H_DIM);
-      const mGs = new Float32Array(C * H_DIM);
-      const mGd = new Float32Array(C * H_DIM);
-      const mReg = new Float32Array(C * H_DIM);
+      const mSelf = new Float32Array(C * H);
+      const mGs = new Float32Array(C * H);
+      const mGd = new Float32Array(C * H);
+      const mReg = new Float32Array(C * H);
 
       for (let c = 0; c < C; c++) {
-        const base = c * H_DIM;
-        for (let o = 0; o < H_DIM; o++) {
+        const base = c * H;
+        for (let o = 0; o < H; o++) {
           let sSelf = 0;
           let sGs = 0;
           let sGd = 0;
           let sReg = 0;
-          const rOff = o * H_DIM;
-          for (let i = 0; i < H_DIM; i++) {
+          const rOff = o * H;
+          for (let i = 0; i < H; i++) {
             const hv = hCur[base + i];
             sSelf += P[wSelfOff + rOff + i] * hv;
             sGs += P[wGsOff + rOff + i] * hv;
@@ -479,31 +605,29 @@ export class PipsNet {
       mGdArr[t] = mGd;
       mRegArr[t] = mReg;
 
-      // Precompute region sums of mReg for O(C * H) region aggregation
       const numRegions = puzzle.regions.length;
-      const regSum = new Float32Array(numRegions * H_DIM);
+      const regSum = new Float32Array(numRegions * H);
       for (let r = 0; r < numRegions; r++) {
         const reg = puzzle.regions[r];
-        const rBase = r * H_DIM;
+        const rBase = r * H;
         for (let k = 0; k < reg.cells.length; k++) {
-          const cBase = reg.cells[k] * H_DIM;
-          for (let o = 0; o < H_DIM; o++) {
+          const cBase = reg.cells[k] * H;
+          for (let o = 0; o < H; o++) {
             regSum[rBase + o] += mReg[cBase + o];
           }
         }
       }
 
-      const agg = new Float32Array(C * H_DIM);
-      const zGate = new Float32Array(C * H_DIM);
-      const cand = new Float32Array(C * H_DIM);
+      const agg = new Float32Array(C * H);
+      const zGate = new Float32Array(C * H);
+      const cand = new Float32Array(C * H);
 
-      // Aggregate messages into each cell
       for (let c = 0; c < C; c++) {
-        const base = c * H_DIM;
+        const base = c * H;
         const rId = puzzle.cells[c].regionId;
-        const rBase = rId * H_DIM;
+        const rBase = rId * H;
 
-        for (let o = 0; o < H_DIM; o++) {
+        for (let o = 0; o < H; o++) {
           let s = P[bMsgOff + o] + mSelf[base + o] + mX0[base + o] + mGlob[o];
           if (rId >= 0) {
             s += 0.25 * (regSum[rBase + o] - mReg[base + o]);
@@ -514,25 +638,24 @@ export class PipsNet {
         const nbrs = puzzle.neighbors[c];
         for (let k = 0; k < nbrs.length; k++) {
           const nb = nbrs[k];
-          const nbBase = nb * H_DIM;
+          const nbBase = nb * H;
           const sameR = rId >= 0 && rId === puzzle.cells[nb].regionId;
           const src = sameR ? mGs : mGd;
-          for (let o = 0; o < H_DIM; o++) {
+          for (let o = 0; o < H; o++) {
             agg[base + o] += 0.25 * src[nbBase + o];
           }
         }
 
-        // GRU-style gated residual update on [hCur[c], agg[c]]
-        for (let o = 0; o < H_DIM; o++) {
+        for (let o = 0; o < H; o++) {
           let sz = P[bZOff + o];
           let sh = P[bHOff + o];
-          const rowZ = wZOff + o * (2 * H_DIM);
-          const rowH = wHOff + o * (2 * H_DIM);
-          for (let i = 0; i < H_DIM; i++) {
+          const rowZ = wZOff + o * (2 * H);
+          const rowH = wHOff + o * (2 * H);
+          for (let i = 0; i < H; i++) {
             const hv = hCur[base + i];
             const av = agg[base + i];
-            sz += P[rowZ + i] * hv + P[rowZ + H_DIM + i] * av;
-            sh += P[rowH + i] * hv + P[rowH + H_DIM + i] * av;
+            sz += P[rowZ + i] * hv + P[rowZ + H + i] * av;
+            sh += P[rowH + i] * hv + P[rowH + H + i] * av;
           }
           const z = sigmoid(sz);
           const ch = Math.tanh(sh);
@@ -548,60 +671,60 @@ export class PipsNet {
       hStates[t + 1] = hNext;
     }
 
-    const hFinal = hStates[MP_STEPS];
+    const hFinal = hStates[T];
 
-    // 4. Pip Value Head: C -> H_PIP -> 7
-    const p1 = new Float32Array(C * H_PIP);
+    // 4. Pip Value Head: C -> HP -> 7
+    const p1 = new Float32Array(C * HP);
     const pipLogits = new Float32Array(C * 7);
     for (let c = 0; c < C; c++) {
-      const hBase = c * H_DIM;
-      const p1Base = c * H_PIP;
-      for (let o = 0; o < H_PIP; o++) {
+      const hBase = c * H;
+      const p1Base = c * HP;
+      for (let o = 0; o < HP; o++) {
         let s = P[bP1Off + o];
-        const row = wP1Off + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) s += P[row + i] * hFinal[hBase + i];
+        const row = wP1Off + o * H;
+        for (let i = 0; i < H; i++) s += P[row + i] * hFinal[hBase + i];
         p1[p1Base + o] = Math.tanh(s);
       }
       const outBase = c * 7;
       for (let k = 0; k < 7; k++) {
         let s = P[bP2Off + k];
-        const row = wP2Off + k * H_PIP;
-        for (let i = 0; i < H_PIP; i++) s += P[row + i] * p1[p1Base + i];
+        const row = wP2Off + k * HP;
+        for (let i = 0; i < HP; i++) s += P[row + i] * p1[p1Base + i];
         pipLogits[outBase + k] = s;
       }
     }
 
-    // 5. Edge Pairing Head: [h_u + h_v, |h_u - h_v|, sameReg] -> H_EDGE -> 1
-    const ef = new Float32Array(E * EDGE_IN);
-    const efDiff = new Float32Array(E * H_DIM);
-    const e1 = new Float32Array(E * H_EDGE);
+    // 5. Edge Pairing Head: [h_u + h_v, |h_u - h_v|, sameReg] -> HE -> 1
+    const ef = new Float32Array(E * edgeIn);
+    const efDiff = new Float32Array(E * H);
+    const e1 = new Float32Array(E * HE);
     const edgeLogits = new Float32Array(E);
 
     for (let e = 0; e < E; e++) {
       const edge = puzzle.edges[e];
-      const uBase = edge.u * H_DIM;
-      const vBase = edge.v * H_DIM;
-      const efBase = e * EDGE_IN;
-      const diffBase = e * H_DIM;
-      for (let i = 0; i < H_DIM; i++) {
+      const uBase = edge.u * H;
+      const vBase = edge.v * H;
+      const efBase = e * edgeIn;
+      const diffBase = e * H;
+      for (let i = 0; i < H; i++) {
         const hu = hFinal[uBase + i];
         const hv = hFinal[vBase + i];
         const d = hu - hv;
         ef[efBase + i] = hu + hv;
         efDiff[diffBase + i] = d;
-        ef[efBase + H_DIM + i] = Math.abs(d);
+        ef[efBase + H + i] = Math.abs(d);
       }
-      ef[efBase + 2 * H_DIM] = feats.edgeSameRegion[e];
+      ef[efBase + 2 * H] = feats.edgeSameRegion[e];
 
-      const e1Base = e * H_EDGE;
-      for (let o = 0; o < H_EDGE; o++) {
+      const e1Base = e * HE;
+      for (let o = 0; o < HE; o++) {
         let s = P[bE1Off + o];
-        const row = wE1Off + o * EDGE_IN;
-        for (let i = 0; i < EDGE_IN; i++) s += P[row + i] * ef[efBase + i];
+        const row = wE1Off + o * edgeIn;
+        for (let i = 0; i < edgeIn; i++) s += P[row + i] * ef[efBase + i];
         e1[e1Base + o] = Math.tanh(s);
       }
       let sOut = P[bE2Off];
-      for (let i = 0; i < H_EDGE; i++) sOut += P[wE2Off + i] * e1[e1Base + i];
+      for (let i = 0; i < HE; i++) sOut += P[wE2Off + i] * e1[e1Base + i];
       edgeLogits[e] = sOut;
     }
 
@@ -630,27 +753,29 @@ export class PipsNet {
 
   private computePipProbsFromHidden(h: Float32Array, numCells: number): Float32Array {
     const P = this.params;
-    const wP1Off = OFFSETS.W_p1;
-    const bP1Off = OFFSETS.b_p1;
-    const wP2Off = OFFSETS.W_p2;
-    const bP2Off = OFFSETS.b_p2;
+    const { hDim: H, hPip: HP } = this.layout.arch;
+    const O = this.layout.offsets;
+    const wP1Off = O.W_p1;
+    const bP1Off = O.b_p1;
+    const wP2Off = O.W_p2;
+    const bP2Off = O.b_p2;
     const probs = new Float32Array(numCells * 7);
-    const p1 = new Float32Array(H_PIP);
+    const p1 = new Float32Array(HP);
     const logits = new Float32Array(7);
 
     for (let c = 0; c < numCells; c++) {
-      const hBase = c * H_DIM;
-      for (let o = 0; o < H_PIP; o++) {
+      const hBase = c * H;
+      for (let o = 0; o < HP; o++) {
         let s = P[bP1Off + o];
-        const row = wP1Off + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) s += P[row + i] * h[hBase + i];
+        const row = wP1Off + o * H;
+        for (let i = 0; i < H; i++) s += P[row + i] * h[hBase + i];
         p1[o] = Math.tanh(s);
       }
       let maxL = -Infinity;
       for (let k = 0; k < 7; k++) {
         let s = P[bP2Off + k];
-        const row = wP2Off + k * H_PIP;
-        for (let i = 0; i < H_PIP; i++) s += P[row + i] * p1[i];
+        const row = wP2Off + k * HP;
+        for (let i = 0; i < HP; i++) s += P[row + i] * p1[i];
         logits[k] = s;
         if (s > maxL) maxL = s;
       }
@@ -670,6 +795,7 @@ export class PipsNet {
     const cache = this.forwardInternal(puzzle, state);
     const C = cache.feats.numCells;
     const E = cache.feats.numEdges;
+    const T = this.layout.arch.mpSteps;
 
     const pipProbs = new Float32Array(C * 7);
     for (let c = 0; c < C; c++) {
@@ -695,7 +821,7 @@ export class PipsNet {
     let iterPipProbs: Float32Array[] | undefined;
     if (includeIterProbs) {
       iterPipProbs = [];
-      for (let t = 0; t < MP_STEPS; t++) {
+      for (let t = 0; t < T; t++) {
         iterPipProbs.push(this.computePipProbsFromHidden(cache.hStates[t], C));
       }
       iterPipProbs.push(pipProbs);
@@ -725,6 +851,10 @@ export class PipsNet {
     const E = cache.feats.numEdges;
     const P = this.params;
     const G = this.grads;
+
+    const { hDim: H, mpSteps: T, hPip: HP, hEdge: HE } = this.layout.arch;
+    const edgeIn = this.layout.edgeIn;
+    const O = this.layout.offsets;
 
     // Build ground-truth lookup from solution
     const truePip = new Int8Array(C).fill(-1);
@@ -801,13 +931,11 @@ export class PipsNet {
         const y = trueEdgeMask[e];
         const x = cache.edgeLogits[e];
         const p = sigmoid(x);
-        // Stable BCE: max(x, 0) - x*y + log(1 + exp(-|x|))
         edgeBceLoss += (Math.max(x, 0) - x * y + Math.log1p(Math.exp(-Math.abs(x)))) / unplacedEdges.length;
         dEdgeLogits[e] += (p - y) * wBce;
       }
     }
 
-    // Per-cell incident edge softmax (only for unplaced cells with >=2 unplaced incident edges)
     const multiCells: Array<{ c: number; inc: number[]; targetIdx: number }> = [];
     for (const c of unplacedCells) {
       const inc: number[] = [];
@@ -853,7 +981,6 @@ export class PipsNet {
     }
 
     // ---- 3. Multi-Positive Candidate Move Ranking Loss ----
-    // Deduplicate identical remaining domino values (a, b) so moves aren't double-counted
     let moveLoss = 0;
     let moveTop1Hit = 0;
     let moveEvaluated = 0;
@@ -894,7 +1021,6 @@ export class PipsNet {
         const eL = cache.edgeLogits[e];
         for (let i = 0; i < uniquePairs.length; i++) {
           const [a, b] = uniquePairs[i];
-          // Orientation 1: (a @ u, b @ v)
           {
             const score = eL + cache.pipLogits[u * 7 + a] + cache.pipLogits[v * 7 + b];
             const isPos = truePlacementKeys.has(`${e}:${a}:${b}`);
@@ -909,7 +1035,6 @@ export class PipsNet {
             }
           }
           if (a !== b) {
-            // Orientation 2: (b @ u, a @ v)
             const score = eL + cache.pipLogits[u * 7 + b] + cache.pipLogits[v * 7 + a];
             const isPos = truePlacementKeys.has(`${e}:${b}:${a}`);
             moves.push({ e, u, v, pu: b, pv: a, score, isPos });
@@ -954,110 +1079,109 @@ export class PipsNet {
     }
 
     // ======================== BACKPROPAGATION ========================
-    const dHNext = new Float32Array(C * H_DIM);
-    const wP1Off = OFFSETS.W_p1;
-    const bP1Off = OFFSETS.b_p1;
-    const wP2Off = OFFSETS.W_p2;
-    const bP2Off = OFFSETS.b_p2;
-    const wE1Off = OFFSETS.W_e1;
-    const bE1Off = OFFSETS.b_e1;
-    const wE2Off = OFFSETS.W_e2;
-    const bE2Off = OFFSETS.b_e2;
+    const dHNext = new Float32Array(C * H);
+    const wP1Off = O.W_p1;
+    const bP1Off = O.b_p1;
+    const wP2Off = O.W_p2;
+    const bP2Off = O.b_p2;
+    const wE1Off = O.W_e1;
+    const bE1Off = O.b_e1;
+    const wE2Off = O.W_e2;
+    const bE2Off = O.b_e2;
 
-    // Backprop Pip Head -> dHNext (which is dL/dhFinal)
-    const dP1 = new Float32Array(H_PIP);
+    // Backprop Pip Head -> dHNext
+    const dP1 = new Float32Array(HP);
     for (let c = 0; c < C; c++) {
       const outBase = c * 7;
-      const p1Base = c * H_PIP;
-      const hBase = c * H_DIM;
+      const p1Base = c * HP;
+      const hBase = c * H;
       dP1.fill(0);
       for (let k = 0; k < 7; k++) {
         const dL = dPipLogits[outBase + k];
         if (dL === 0) continue;
         G[bP2Off + k] += dL;
-        const row = wP2Off + k * H_PIP;
-        for (let i = 0; i < H_PIP; i++) {
+        const row = wP2Off + k * HP;
+        for (let i = 0; i < HP; i++) {
           G[row + i] += dL * cache.p1[p1Base + i];
           dP1[i] += dL * P[row + i];
         }
       }
-      for (let o = 0; o < H_PIP; o++) {
+      for (let o = 0; o < HP; o++) {
         const p1v = cache.p1[p1Base + o];
         const dPre = dP1[o] * (1 - p1v * p1v);
         if (dPre === 0) continue;
         G[bP1Off + o] += dPre;
-        const row = wP1Off + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) {
-          G[row + i] += dPre * cache.hStates[MP_STEPS][hBase + i];
+        const row = wP1Off + o * H;
+        for (let i = 0; i < H; i++) {
+          G[row + i] += dPre * cache.hStates[T][hBase + i];
           dHNext[hBase + i] += dPre * P[row + i];
         }
       }
     }
 
     // Backprop Edge Head -> dHNext
-    const dEf = new Float32Array(EDGE_IN);
+    const dEf = new Float32Array(edgeIn);
     for (let e = 0; e < E; e++) {
       const dOut = dEdgeLogits[e];
       if (dOut === 0) continue;
       G[bE2Off] += dOut;
-      const e1Base = e * H_EDGE;
-      const efBase = e * EDGE_IN;
-      const diffBase = e * H_DIM;
+      const e1Base = e * HE;
+      const efBase = e * edgeIn;
+      const diffBase = e * H;
       dEf.fill(0);
-      for (let o = 0; o < H_EDGE; o++) {
+      for (let o = 0; o < HE; o++) {
         const e1v = cache.e1[e1Base + o];
         G[wE2Off + o] += dOut * e1v;
         const dPre = dOut * P[wE2Off + o] * (1 - e1v * e1v);
         G[bE1Off + o] += dPre;
-        const row = wE1Off + o * EDGE_IN;
-        for (let i = 0; i < EDGE_IN; i++) {
+        const row = wE1Off + o * edgeIn;
+        for (let i = 0; i < edgeIn; i++) {
           G[row + i] += dPre * cache.ef[efBase + i];
           dEf[i] += dPre * P[row + i];
         }
       }
       const edge = puzzle.edges[e];
-      const uBase = edge.u * H_DIM;
-      const vBase = edge.v * H_DIM;
-      for (let i = 0; i < H_DIM; i++) {
+      const uBase = edge.u * H;
+      const vBase = edge.v * H;
+      for (let i = 0; i < H; i++) {
         const dSum = dEf[i];
         const diff = cache.efDiff[diffBase + i];
         const sgn = diff > 0 ? 1 : diff < 0 ? -1 : 0;
-        const dDiff = dEf[H_DIM + i] * sgn;
+        const dDiff = dEf[H + i] * sgn;
         dHNext[uBase + i] += dSum + dDiff;
         dHNext[vBase + i] += dSum - dDiff;
       }
     }
 
     // Backprop through T recurrent message-passing iterations
-    const wSelfOff = OFFSETS.W_self;
-    const wGsOff = OFFSETS.W_gs;
-    const wGdOff = OFFSETS.W_gd;
-    const wRegOff = OFFSETS.W_reg;
-    const wGlobOff = OFFSETS.W_glob;
-    const wX0Off = OFFSETS.W_x0;
-    const bMsgOff = OFFSETS.b_msg;
-    const wZOff = OFFSETS.W_z;
-    const bZOff = OFFSETS.b_z;
-    const wHOff = OFFSETS.W_h;
-    const bHOff = OFFSETS.b_h;
+    const wSelfOff = O.W_self;
+    const wGsOff = O.W_gs;
+    const wGdOff = O.W_gd;
+    const wRegOff = O.W_reg;
+    const wGlobOff = O.W_glob;
+    const wX0Off = O.W_x0;
+    const bMsgOff = O.b_msg;
+    const wZOff = O.W_z;
+    const bZOff = O.b_z;
+    const wHOff = O.W_h;
+    const bHOff = O.b_h;
 
-    const dMX0 = new Float32Array(C * H_DIM);
+    const dMX0 = new Float32Array(C * H);
     let dH = dHNext;
 
-    for (let t = MP_STEPS - 1; t >= 0; t--) {
+    for (let t = T - 1; t >= 0; t--) {
       const hCur = cache.hStates[t];
       const agg = cache.agg[t];
       const zGate = cache.zGate[t];
       const cand = cache.cand[t];
       const gVec = cache.gVecs[t];
 
-      const dHPrev = new Float32Array(C * H_DIM);
-      const dAgg = new Float32Array(C * H_DIM);
+      const dHPrev = new Float32Array(C * H);
+      const dAgg = new Float32Array(C * H);
 
-      // GRU-style residual backprop
       for (let c = 0; c < C; c++) {
-        const base = c * H_DIM;
-        for (let o = 0; o < H_DIM; o++) {
+        const base = c * H;
+        for (let o = 0; o < H; o++) {
           const dh = dH[base + o];
           const z = zGate[base + o];
           const ch = cand[base + o];
@@ -1070,49 +1194,47 @@ export class PipsNet {
           G[bZOff + o] += dPreZ;
           G[bHOff + o] += dPreH;
 
-          const rowZ = wZOff + o * (2 * H_DIM);
-          const rowH = wHOff + o * (2 * H_DIM);
-          for (let i = 0; i < H_DIM; i++) {
+          const rowZ = wZOff + o * (2 * H);
+          const rowH = wHOff + o * (2 * H);
+          for (let i = 0; i < H; i++) {
             const hi = hCur[base + i];
             const ai = agg[base + i];
             G[rowZ + i] += dPreZ * hi;
-            G[rowZ + H_DIM + i] += dPreZ * ai;
+            G[rowZ + H + i] += dPreZ * ai;
             G[rowH + i] += dPreH * hi;
-            G[rowH + H_DIM + i] += dPreH * ai;
+            G[rowH + H + i] += dPreH * ai;
 
             dHPrev[base + i] += dPreZ * P[rowZ + i] + dPreH * P[rowH + i];
-            dAgg[base + i] += dPreZ * P[rowZ + H_DIM + i] + dPreH * P[rowH + H_DIM + i];
+            dAgg[base + i] += dPreZ * P[rowZ + H + i] + dPreH * P[rowH + H + i];
           }
         }
       }
 
-      // Aggregation backprop -> dMSelf, dMGs, dMGd, dMReg, dMGlob, dMX0, db_msg
-      const dMSelf = new Float32Array(C * H_DIM);
-      const dMGs = new Float32Array(C * H_DIM);
-      const dMGd = new Float32Array(C * H_DIM);
-      const dMReg = new Float32Array(C * H_DIM);
-      const dMGlob = new Float32Array(H_DIM);
+      const dMSelf = new Float32Array(C * H);
+      const dMGs = new Float32Array(C * H);
+      const dMGd = new Float32Array(C * H);
+      const dMReg = new Float32Array(C * H);
+      const dMGlob = new Float32Array(H);
 
-      // Sum dAgg per region for O(C * H) region sibling backprop
       const numRegions = puzzle.regions.length;
-      const dRegSum = new Float32Array(numRegions * H_DIM);
+      const dRegSum = new Float32Array(numRegions * H);
       for (let r = 0; r < numRegions; r++) {
         const reg = puzzle.regions[r];
-        const rBase = r * H_DIM;
+        const rBase = r * H;
         for (let k = 0; k < reg.cells.length; k++) {
-          const cBase = reg.cells[k] * H_DIM;
-          for (let o = 0; o < H_DIM; o++) {
+          const cBase = reg.cells[k] * H;
+          for (let o = 0; o < H; o++) {
             dRegSum[rBase + o] += dAgg[cBase + o];
           }
         }
       }
 
       for (let c = 0; c < C; c++) {
-        const base = c * H_DIM;
+        const base = c * H;
         const rId = puzzle.cells[c].regionId;
-        const rBase = rId * H_DIM;
+        const rBase = rId * H;
 
-        for (let o = 0; o < H_DIM; o++) {
+        for (let o = 0; o < H; o++) {
           const da = dAgg[base + o];
           G[bMsgOff + o] += da;
           dMSelf[base + o] += da;
@@ -1123,25 +1245,23 @@ export class PipsNet {
           }
         }
 
-        // Neighbor adjacency is symmetric, so cell c's mGs/mGd contributed 0.25 to each neighbor nb's agg
         const nbrs = puzzle.neighbors[c];
         for (let k = 0; k < nbrs.length; k++) {
           const nb = nbrs[k];
-          const nbBase = nb * H_DIM;
+          const nbBase = nb * H;
           const sameR = rId >= 0 && rId === puzzle.cells[nb].regionId;
           const dst = sameR ? dMGs : dMGd;
-          for (let o = 0; o < H_DIM; o++) {
+          for (let o = 0; o < H; o++) {
             dst[base + o] += 0.25 * dAgg[nbBase + o];
           }
         }
       }
 
-      // Linear message projections backprop
-      const dGVec = new Float32Array(H_DIM);
-      for (let o = 0; o < H_DIM; o++) {
+      const dGVec = new Float32Array(H);
+      for (let o = 0; o < H; o++) {
         const dmg = dMGlob[o];
-        const row = wGlobOff + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) {
+        const row = wGlobOff + o * H;
+        for (let i = 0; i < H; i++) {
           G[row + i] += dmg * gVec[i];
           dGVec[i] += dmg * P[row + i];
         }
@@ -1150,22 +1270,22 @@ export class PipsNet {
         const invU = 1 / cache.feats.unplacedCount;
         for (let c = 0; c < C; c++) {
           if (!cache.feats.unplacedMask[c]) continue;
-          const base = c * H_DIM;
-          for (let i = 0; i < H_DIM; i++) {
+          const base = c * H;
+          for (let i = 0; i < H; i++) {
             dHPrev[base + i] += dGVec[i] * invU;
           }
         }
       }
 
       for (let c = 0; c < C; c++) {
-        const base = c * H_DIM;
-        for (let o = 0; o < H_DIM; o++) {
+        const base = c * H;
+        for (let o = 0; o < H; o++) {
           const ds = dMSelf[base + o];
           const dgs = dMGs[base + o];
           const dgd = dMGd[base + o];
           const dr = dMReg[base + o];
-          const rOff = o * H_DIM;
-          for (let i = 0; i < H_DIM; i++) {
+          const rOff = o * H;
+          for (let i = 0; i < H; i++) {
             const hv = hCur[base + i];
             G[wSelfOff + rOff + i] += ds * hv;
             G[wGsOff + rOff + i] += dgs * hv;
@@ -1183,31 +1303,29 @@ export class PipsNet {
       dH = dHPrev;
     }
 
-    // Combine dH (= dL/dh0 via hStates[0]) + dMX0 (= dL/d(W_x0 h0))
     const dH0 = dH;
     for (let c = 0; c < C; c++) {
-      const base = c * H_DIM;
-      for (let o = 0; o < H_DIM; o++) {
+      const base = c * H;
+      for (let o = 0; o < H; o++) {
         const dm = dMX0[base + o];
-        const row = wX0Off + o * H_DIM;
-        for (let i = 0; i < H_DIM; i++) {
+        const row = wX0Off + o * H;
+        for (let i = 0; i < H; i++) {
           G[row + i] += dm * cache.h0[base + i];
           dH0[base + i] += dm * P[row + i];
         }
       }
     }
 
-    // Backprop initial cell encoding h0 = tanh(W_in x_c + b_in + pCtx)
-    const wInOff = OFFSETS.W_in;
-    const bInOff = OFFSETS.b_in;
-    const wPoolOff = OFFSETS.W_pool;
-    const bPoolOff = OFFSETS.b_pool;
-    const dPCtx = new Float32Array(H_DIM);
+    const wInOff = O.W_in;
+    const bInOff = O.b_in;
+    const wPoolOff = O.W_pool;
+    const bPoolOff = O.b_pool;
+    const dPCtx = new Float32Array(H);
 
     for (let c = 0; c < C; c++) {
-      const hBase = c * H_DIM;
+      const hBase = c * H;
       const xBase = c * F_CELL;
-      for (let o = 0; o < H_DIM; o++) {
+      for (let o = 0; o < H; o++) {
         const hv = cache.h0[hBase + o];
         const dPre = dH0[hBase + o] * (1 - hv * hv);
         G[bInOff + o] += dPre;
@@ -1220,8 +1338,7 @@ export class PipsNet {
       }
     }
 
-    // Backprop domino pool embedding pCtx = W_pool pool + b_pool
-    for (let o = 0; o < H_DIM; o++) {
+    for (let o = 0; o < H; o++) {
       const dp = dPCtx[o];
       G[bPoolOff + o] += dp;
       const row = wPoolOff + o * F_POOL;
@@ -1251,22 +1368,22 @@ export class PipsNet {
   /** Apply one AdamW optimizer step with gradient norm clipping. */
   public stepAdam(lr = 0.003, weightDecay = 1e-4, clipNorm = 2.0): void {
     this.stepsTrained++;
+    const n = this.layout.totalParams;
     const beta1 = 0.9;
     const beta2 = 0.999;
     const eps = 1e-8;
     const bc1 = 1 - Math.pow(beta1, this.stepsTrained);
     const bc2 = 1 - Math.pow(beta2, this.stepsTrained);
 
-    // Global L2 gradient clipping
     let normSq = 0;
-    for (let i = 0; i < TOTAL_PARAMS; i++) {
+    for (let i = 0; i < n; i++) {
       const g = this.grads[i];
       normSq += g * g;
     }
     const norm = Math.sqrt(normSq);
     const scale = norm > clipNorm ? clipNorm / norm : 1.0;
 
-    for (let i = 0; i < TOTAL_PARAMS; i++) {
+    for (let i = 0; i < n; i++) {
       const g = this.grads[i] * scale;
       const mVal = beta1 * this.m[i] + (1 - beta1) * g;
       const vVal = beta2 * this.v[i] + (1 - beta2) * g * g;
@@ -1279,19 +1396,20 @@ export class PipsNet {
     this.grads.fill(0);
   }
 
-  /** Serialize weights compactly as int16-quantized base64 (~30KB!). */
+  /** Serialize weights compactly as int16-quantized base64. */
   public serialize(quantized = true): SerializedWeights {
+    const n = this.layout.totalParams;
     let data: string;
     let scale: number | undefined;
     if (quantized) {
       let maxAbs = 1e-6;
-      for (let i = 0; i < TOTAL_PARAMS; i++) {
+      for (let i = 0; i < n; i++) {
         const a = Math.abs(this.params[i]);
         if (a > maxAbs) maxAbs = a;
       }
       scale = maxAbs / 32767;
-      const q = new Int16Array(TOTAL_PARAMS);
-      for (let i = 0; i < TOTAL_PARAMS; i++) {
+      const q = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
         q[i] = Math.max(-32767, Math.min(32767, Math.round(this.params[i] / scale)));
       }
       data = bytesToBase64(new Uint8Array(q.buffer));
@@ -1302,13 +1420,8 @@ export class PipsNet {
     return {
       version: 1,
       arch: {
-        fCell: F_CELL,
-        fPool: F_POOL,
-        hDim: H_DIM,
-        mpSteps: MP_STEPS,
-        hPip: H_PIP,
-        hEdge: H_EDGE,
-        totalParams: TOTAL_PARAMS,
+        ...this.layout.arch,
+        totalParams: n,
       },
       stepsTrained: this.stepsTrained,
       encoding: quantized ? 'int16-b64' : 'float32-b64',
@@ -1317,21 +1430,54 @@ export class PipsNet {
     };
   }
 
+  /** Load serialized weights, dynamically resizing architecture if needed. */
   public loadSerialized(weights: SerializedWeights): void {
-    if (weights.arch.totalParams !== TOTAL_PARAMS) {
+    const incomingArch: PipsNetArch = {
+      fCell: weights.arch.fCell,
+      fPool: weights.arch.fPool,
+      hDim: weights.arch.hDim,
+      mpSteps: weights.arch.mpSteps,
+      hPip: weights.arch.hPip,
+      hEdge: weights.arch.hEdge,
+    };
+    if (incomingArch.fCell !== F_CELL || incomingArch.fPool !== F_POOL) {
       throw new Error(
-        `Weight architecture mismatch: expected ${TOTAL_PARAMS} params, got ${weights.arch.totalParams}`,
+        `Incompatible feature dimensions: expected (${F_CELL},${F_POOL}), got (${incomingArch.fCell},${incomingArch.fPool})`,
       );
     }
+
+    const nextLayout = computeArchLayout(incomingArch);
+    if (nextLayout.totalParams !== weights.arch.totalParams) {
+      throw new Error(
+        `Weight architecture mismatch: expected ${nextLayout.totalParams} params, got ${weights.arch.totalParams}`,
+      );
+    }
+
+    // Reallocate buffers if architecture changed
+    if (
+      this.layout.totalParams !== nextLayout.totalParams ||
+      this.layout.arch.hDim !== incomingArch.hDim ||
+      this.layout.arch.mpSteps !== incomingArch.mpSteps ||
+      this.layout.arch.hPip !== incomingArch.hPip ||
+      this.layout.arch.hEdge !== incomingArch.hEdge
+    ) {
+      this.layout = nextLayout;
+      this.params = new Float32Array(nextLayout.totalParams);
+      this.grads = new Float32Array(nextLayout.totalParams);
+      this.m = new Float32Array(nextLayout.totalParams);
+      this.v = new Float32Array(nextLayout.totalParams);
+    }
+
+    const n = this.layout.totalParams;
     const bytes = base64ToBytes(weights.data);
     if (weights.encoding === 'int16-b64') {
-      const q = new Int16Array(bytes.buffer, bytes.byteOffset, TOTAL_PARAMS);
+      const q = new Int16Array(bytes.buffer, bytes.byteOffset, n);
       const scale = weights.scale ?? 1 / 32767;
-      for (let i = 0; i < TOTAL_PARAMS; i++) {
+      for (let i = 0; i < n; i++) {
         this.params[i] = q[i] * scale;
       }
     } else {
-      const f = new Float32Array(bytes.buffer, bytes.byteOffset, TOTAL_PARAMS);
+      const f = new Float32Array(bytes.buffer, bytes.byteOffset, n);
       this.params.set(f);
     }
     this.m.fill(0);
