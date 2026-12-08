@@ -152,8 +152,8 @@ select {
 }
 
 .topbar {
-  background: linear-gradient(180deg, #741c56 0%, #4d1038 100%);
-  border-bottom: 1px solid #440e31;
+  background: #66174a;
+  border-bottom: 1px solid #50113a;
   box-shadow: 0 2px 10px rgba(42, 8, 31, 0.22);
   padding: 12px 24px;
   display: flex;
