@@ -38,12 +38,14 @@ export interface PipsBoardProps {
   placements: Placement[];
   backtrackingPlacement?: Placement | null;
   focusCellId?: number | null;
+  focusVariant?: 'neural' | 'classical';
   pipProbs?: number[] | null;
   edgeProbs?: number[] | null;
   showNeuralVision: boolean;
   isSolved: boolean;
   interactive: boolean;
   selectedManualCellId: number | null;
+  compact?: boolean;
   onCellClick?: (cellId: number) => void;
   onPlacedDominoClick?: (dominoId: number) => void;
 }
@@ -53,12 +55,14 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
   placements,
   backtrackingPlacement = null,
   focusCellId = null,
+  focusVariant = 'neural',
   pipProbs = null,
   edgeProbs = null,
   showNeuralVision,
   isSolved,
   interactive,
   selectedManualCellId,
+  compact = false,
   onCellClick,
   onPlacedDominoClick,
 }) => {
@@ -66,11 +70,17 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
 
   const cellSize = useMemo(() => {
     const maxDim = Math.max(puzzle.rows, puzzle.cols);
-    if (maxDim <= 4) return 76;
-    if (maxDim <= 5) return 70;
-    if (maxDim <= 6) return 62;
-    return 54;
-  }, [puzzle.rows, puzzle.cols]);
+    if (compact) {
+      if (maxDim <= 4) return 54;
+      if (maxDim <= 5) return 48;
+      if (maxDim <= 6) return 42;
+      return 38;
+    }
+    if (maxDim <= 4) return 72;
+    if (maxDim <= 5) return 66;
+    if (maxDim <= 6) return 58;
+    return 52;
+  }, [puzzle.rows, puzzle.cols, compact]);
 
   const cellPips = useMemo(() => {
     const arr = new Int8Array(puzzle.cells.length).fill(-1);
@@ -96,7 +106,6 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
     return puzzle.cells[cid].regionId;
   };
 
-  // Hover cell probability readout
   const hoveredProbs = useMemo(() => {
     if (hoveredCellId === null || !pipProbs || !showNeuralVision) return null;
     if (cellPips[hoveredCellId] >= 0) return null;
@@ -105,12 +114,17 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
     return pipProbs.slice(base, base + 7);
   }, [hoveredCellId, pipProbs, showNeuralVision, cellPips]);
 
+  const focusClass =
+    focusVariant === 'classical' ? 'focus-cell-classical' : 'focus-cell';
+
   return (
-    <div className={`board-canvas-wrap${isSolved ? ' solved-glow' : ''}`}>
+    <div
+      className={`board-canvas-wrap${compact ? ' compact' : ''}${isSolved ? ' solved-glow' : ''}`}
+    >
       {hoveredProbs && hoveredCellId !== null && (
         <div className="hover-dist-card">
           <div className="hover-dist-title">
-            <span>Cell #{hoveredCellId + 1} Neural Beliefs</span>
+            <span>Cell #{hoveredCellId + 1} Beliefs</span>
             <span>P(pip)</span>
           </div>
           <div className="dist-bars">
@@ -150,19 +164,19 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
           const sameLeft = getNeighborReg(cell.r, cell.c - 1) === cell.regionId;
           const sameRight = getNeighborReg(cell.r, cell.c + 1) === cell.regionId;
 
-          const solid = `2.2px solid ${borderCol}`;
+          const solid = `${compact ? 1.8 : 2.2}px solid ${borderCol}`;
           const dashed = `1px dashed color-mix(in srgb, ${borderCol} 52%, transparent)`;
 
-          const radTL = !sameTop && !sameLeft ? 9 : 0;
-          const radTR = !sameTop && !sameRight ? 9 : 0;
-          const radBR = !sameBottom && !sameRight ? 9 : 0;
-          const radBL = !sameBottom && !sameLeft ? 9 : 0;
+          const corner = compact ? 7 : 9;
+          const radTL = !sameTop && !sameLeft ? corner : 0;
+          const radTR = !sameTop && !sameRight ? corner : 0;
+          const radBR = !sameBottom && !sameRight ? corner : 0;
+          const radBL = !sameBottom && !sameLeft ? corner : 0;
 
           const isEmpty = cellPips[cell.id] < 0;
           const isFocus = focusCellId === cell.id && isEmpty;
           const isSelectedManual = selectedManualCellId === cell.id && isEmpty;
 
-          // Best neural pip belief for this empty cell
           let bestPip = -1;
           let bestProb = 0;
           if (showNeuralVision && isEmpty && pipProbs && cell.id * 7 + 6 < pipProbs.length) {
@@ -181,7 +195,7 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
               className={[
                 'board-cell',
                 interactive && isEmpty ? 'clickable' : '',
-                isFocus ? 'focus-cell' : '',
+                isFocus ? focusClass : '',
                 isSelectedManual ? 'selected-manual' : '',
               ]
                 .filter(Boolean)
@@ -213,14 +227,16 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
                     color="#4c3fc4"
                     opacity={Math.min(0.88, 0.22 + bestProb * 0.78)}
                   />
-                  <span className="neural-conf-tag">{Math.round(bestProb * 100)}%</span>
+                  {!compact && (
+                    <span className="neural-conf-tag">{Math.round(bestProb * 100)}%</span>
+                  )}
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* 2. Neural Edge Pairing Field (between unplaced adjacent cells) */}
+        {/* 2. Neural Edge Pairing Field */}
         {showNeuralVision &&
           edgeProbs &&
           puzzle.edges.map((edge) => {
@@ -234,7 +250,7 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
             const cx = ((cu.c + cv.c + 1) / 2) * cellSize;
             const cy = ((cu.r + cv.r + 1) / 2) * cellSize;
             const len = Math.round(cellSize * 0.36);
-            const thick = Math.max(3, Math.round(3 + p * 5));
+            const thick = Math.max(2.5, Math.round((compact ? 2 : 3) + p * (compact ? 3.5 : 5)));
 
             return (
               <div
@@ -266,7 +282,7 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
           return (
             <div
               key={`pl-${pl.dominoId}-${pl.edgeId}-${pl.pipU}-${pl.pipV}`}
-              className={`placed-domino-wrap${interactive ? ' removable' : ''}`}
+              className={`placed-domino-wrap${compact ? ' compact' : ''}${interactive ? ' removable' : ''}`}
               style={{
                 left: minC * cellSize,
                 top: minR * cellSize,
@@ -291,41 +307,42 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
           );
         })}
 
-        {/* 4. Backtracking Ghost Domino (shakes coral-red before lifting away) */}
-        {backtrackingPlacement && (() => {
-          const pl = backtrackingPlacement;
-          const cu = puzzle.cells[pl.u];
-          const cv = puzzle.cells[pl.v];
-          const isH = cu.r === cv.r;
-          const minR = Math.min(cu.r, cv.r);
-          const minC = Math.min(cu.c, cv.c);
-          const firstIsU = isH ? cu.c < cv.c : cu.r < cv.r;
-          const pipA = firstIsU ? pl.pipU : pl.pipV;
-          const pipB = firstIsU ? pl.pipV : pl.pipU;
-          return (
-            <div
-              key={`bt-${pl.dominoId}-${pl.edgeId}-${pl.pipU}-${pl.pipV}`}
-              className="placed-domino-wrap backtracking"
-              style={{
-                left: minC * cellSize,
-                top: minR * cellSize,
-                width: (isH ? 2 : 1) * cellSize,
-                height: (isH ? 1 : 2) * cellSize,
-              }}
-            >
-              <DominoTile
-                a={pipA}
-                b={pipB}
-                orientation={isH ? 'h' : 'v'}
-                variant="board"
-                backtracking
-                pipSize={Math.round(cellSize * 0.56)}
-              />
-            </div>
-          );
-        })()}
+        {/* 4. Backtracking Ghost Domino */}
+        {backtrackingPlacement &&
+          (() => {
+            const pl = backtrackingPlacement;
+            const cu = puzzle.cells[pl.u];
+            const cv = puzzle.cells[pl.v];
+            const isH = cu.r === cv.r;
+            const minR = Math.min(cu.r, cv.r);
+            const minC = Math.min(cu.c, cv.c);
+            const firstIsU = isH ? cu.c < cv.c : cu.r < cv.r;
+            const pipA = firstIsU ? pl.pipU : pl.pipV;
+            const pipB = firstIsU ? pl.pipV : pl.pipU;
+            return (
+              <div
+                key={`bt-${pl.dominoId}-${pl.edgeId}-${pl.pipU}-${pl.pipV}`}
+                className={`placed-domino-wrap backtracking${compact ? ' compact' : ''}`}
+                style={{
+                  left: minC * cellSize,
+                  top: minR * cellSize,
+                  width: (isH ? 2 : 1) * cellSize,
+                  height: (isH ? 1 : 2) * cellSize,
+                }}
+              >
+                <DominoTile
+                  a={pipA}
+                  b={pipB}
+                  orientation={isH ? 'h' : 'v'}
+                  variant="board"
+                  backtracking
+                  pipSize={Math.round(cellSize * 0.56)}
+                />
+              </div>
+            );
+          })()}
 
-        {/* 5. Region Constraint Badges (always on top of dominoes like NYT Pips!) */}
+        {/* 5. Region Constraint Badges */}
         {puzzle.regions.map((reg) => {
           const label = formatConstraintLabel(reg.constraint);
           if (!label) return null;
@@ -335,10 +352,10 @@ export const PipsBoard: React.FC<PipsBoardProps> = ({
           return (
             <div
               key={`badge-${reg.id}`}
-              className={`region-badge ${status}`}
+              className={`region-badge ${status}${compact ? ' compact' : ''}`}
               style={{
-                left: (bc.c + 1) * cellSize - 17,
-                top: (bc.r + 1) * cellSize - 14,
+                left: (bc.c + 1) * cellSize - (compact ? 13 : 17),
+                top: (bc.r + 1) * cellSize - (compact ? 11 : 14),
                 right: 'auto',
                 bottom: 'auto',
                 backgroundColor: badgeBg,

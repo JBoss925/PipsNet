@@ -80,11 +80,11 @@ select {
 @keyframes dominoPopIn {
   0% {
     opacity: 0;
-    transform: scale(0.76) translateY(-12px);
+    transform: scale(0.78) translateY(-10px);
   }
   65% {
     opacity: 1;
-    transform: scale(1.04) translateY(0);
+    transform: scale(1.03) translateY(0);
   }
   100% {
     opacity: 1;
@@ -95,19 +95,19 @@ select {
 @keyframes dominoBacktrack {
   0% {
     transform: translateX(0) scale(1);
-    box-shadow: 0 0 0 3px rgba(209, 69, 59, 0.75);
+    box-shadow: 0 0 0 2.5px rgba(209, 69, 59, 0.75);
   }
   25% {
-    transform: translateX(-5px) scale(1.03);
+    transform: translateX(-4px) scale(1.03);
   }
   50% {
-    transform: translateX(5px) scale(1.03);
+    transform: translateX(4px) scale(1.03);
   }
   75% {
-    transform: translateX(-3px) scale(0.98);
+    transform: translateX(-2px) scale(0.98);
   }
   100% {
-    transform: translateX(0) scale(0.94);
+    transform: translateX(0) scale(0.95);
     opacity: 0.75;
   }
 }
@@ -115,19 +115,29 @@ select {
 @keyframes focusPulse {
   0%,
   100% {
-    box-shadow: inset 0 0 0 2.5px rgba(76, 63, 196, 0.9), 0 0 0 0 rgba(76, 63, 196, 0.35);
+    box-shadow: inset 0 0 0 2.5px rgba(76, 63, 196, 0.92), 0 0 0 0 rgba(76, 63, 196, 0.35);
   }
   50% {
-    box-shadow: inset 0 0 0 3px rgba(76, 63, 196, 1), 0 0 0 6px rgba(76, 63, 196, 0);
+    box-shadow: inset 0 0 0 3px rgba(76, 63, 196, 1), 0 0 0 5px rgba(76, 63, 196, 0);
+  }
+}
+
+@keyframes focusPulseClassical {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 2.5px rgba(196, 126, 20, 0.92), 0 0 0 0 rgba(196, 126, 20, 0.35);
+  }
+  50% {
+    box-shadow: inset 0 0 0 3px rgba(196, 126, 20, 1), 0 0 0 5px rgba(196, 126, 20, 0);
   }
 }
 
 @keyframes solvedBounce {
   0% {
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
   50% {
-    transform: scale(1.015);
+    transform: scale(1.012);
   }
   100% {
     transform: scale(1);
@@ -214,6 +224,7 @@ select {
   color: var(--ink-muted);
   cursor: pointer;
   transition: all 140ms ease;
+  white-space: nowrap;
 }
 
 .segmented button.active {
@@ -235,7 +246,7 @@ select {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 130ms ease;
+  transition: background-color 130ms ease, border-color 130ms ease;
   white-space: nowrap;
 }
 
@@ -287,19 +298,23 @@ select {
   border-radius: 8px;
 }
 
+.btn-solve-primary {
+  min-width: 152px;
+}
+
 .workspace {
   flex: 1;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1480px;
   margin: 0 auto;
   padding: 20px 24px 32px;
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.9fr);
+  grid-template-columns: minmax(0, 1.32fr) minmax(370px, 0.88fr);
   gap: 20px;
   align-items: start;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
   .workspace {
     grid-template-columns: 1fr;
     padding: 14px;
@@ -321,7 +336,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  min-height: 52px;
 }
 
 .card-title {
@@ -331,6 +346,7 @@ select {
   align-items: center;
   gap: 8px;
   margin: 0;
+  white-space: nowrap;
 }
 
 .card-body {
@@ -348,6 +364,7 @@ select {
   background: var(--surface-muted);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pill.accent {
@@ -370,23 +387,38 @@ select {
   color: var(--danger);
 }
 
-/* Solver Stage */
+/* Solver Stage — deliberate fixed 2-row toolbar so controls NEVER jump rows */
 .stage-top-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px 18px;
   background: #faf8f4;
   border-bottom: 1px solid var(--border);
+}
+
+.stage-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
 }
 
 .transport-group {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 680px) {
+  .stage-toolbar-row {
+    flex-wrap: wrap;
+  }
+  .transport-group {
+    flex-wrap: wrap;
+  }
 }
 
 .speed-control {
@@ -399,7 +431,7 @@ select {
 }
 
 .speed-control input[type='range'] {
-  width: 96px;
+  width: 100px;
   accent-color: var(--accent);
 }
 
@@ -415,13 +447,83 @@ select {
   background: var(--surface);
   color: var(--ink-muted);
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  white-space: nowrap;
 }
 
 .toggle-chip.on {
   background: var(--accent-soft);
   border-color: rgba(76, 63, 196, 0.4);
   color: var(--accent);
+}
+
+/* Simultaneous Side-by-Side Race Stage */
+.race-stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 16px 18px;
+  background: radial-gradient(circle at 50% 0%, #ffffff 0%, #f8f5ef 100%);
+  min-height: 418px;
+  align-items: stretch;
+}
+
+@media (max-width: 760px) {
+  .race-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+.race-lane {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.race-lane.winner {
+  border-color: var(--success);
+  box-shadow: 0 0 0 2px rgba(31, 132, 90, 0.14);
+}
+
+.race-lane-header {
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: #faf8f4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.race-lane-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.race-lane-footer {
+  height: 36px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  background: #fcfbf9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  flex-shrink: 0;
 }
 
 .board-canvas-wrap {
@@ -432,11 +534,18 @@ select {
   padding: 24px 16px 20px;
   background: radial-gradient(circle at 50% 0%, #ffffff 0%, #f8f5ef 100%);
   position: relative;
-  min-height: 360px;
+  min-height: 418px;
+}
+
+.board-canvas-wrap.compact {
+  flex: 1;
+  min-height: 308px;
+  padding: 14px 10px 16px;
+  background: transparent;
 }
 
 .board-canvas-wrap.solved-glow {
-  animation: solvedBounce 420ms ease-out;
+  animation: solvedBounce 360ms ease-out;
 }
 
 .board-grid-container {
@@ -449,7 +558,7 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 180ms ease, box-shadow 180ms ease;
+  transition: background-color 180ms ease;
 }
 
 .board-cell.clickable {
@@ -466,10 +575,13 @@ select {
   z-index: 7;
 }
 
+.board-cell.focus-cell-classical {
+  animation: focusPulseClassical 1.1s ease-in-out infinite;
+  z-index: 7;
+}
+
 .region-badge {
   position: absolute;
-  bottom: -9px;
-  right: -9px;
   min-width: 24px;
   height: 22px;
   padding: 0 6px;
@@ -485,6 +597,15 @@ select {
   border: 1.5px solid #fff;
   font-variant-numeric: tabular-nums;
   transition: transform 180ms ease, background-color 180ms ease;
+}
+
+.region-badge.compact {
+  min-width: 19px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-size: 10px;
+  border-width: 1.2px;
 }
 
 .region-badge.satisfied {
@@ -524,7 +645,7 @@ select {
   pointer-events: none;
   border-radius: 999px;
   z-index: 9;
-  transition: opacity 150ms ease, transform 150ms ease;
+  transition: opacity 150ms ease;
 }
 
 /* Placed Domino on Board */
@@ -532,12 +653,16 @@ select {
   position: absolute;
   z-index: 12;
   padding: 4px;
-  animation: dominoPopIn 220ms cubic-bezier(0.22, 1.28, 0.36, 1);
+  animation: dominoPopIn 200ms cubic-bezier(0.22, 1.28, 0.36, 1);
   transition: filter 150ms ease;
 }
 
+.placed-domino-wrap.compact {
+  padding: 2.5px;
+}
+
 .placed-domino-wrap.backtracking {
-  animation: dominoBacktrack 260ms ease-in-out;
+  animation: dominoBacktrack 240ms ease-in-out;
   z-index: 15;
 }
 
@@ -555,11 +680,17 @@ select {
   height: 100%;
   background: linear-gradient(180deg, #fffefb 0%, #f5f1e8 100%);
   border: 1.5px solid #2b2926;
-  border-radius: 10px;
+  border-radius: 9px;
   box-shadow: var(--shadow-tile);
   display: flex;
   position: relative;
   overflow: hidden;
+}
+
+.placed-domino-wrap.compact .domino-tile {
+  border-radius: 7px;
+  border-width: 1.2px;
+  box-shadow: 0 2px 0 #cfc7ba, 0 3px 6px rgba(26, 25, 23, 0.12);
 }
 
 .domino-tile.vertical {
@@ -571,8 +702,8 @@ select {
 }
 
 .domino-tile.tray-tile {
-  width: 78px;
-  height: 40px;
+  width: 74px;
+  height: 38px;
   border-radius: 8px;
   box-shadow: 0 2px 0 #cfc7ba, 0 3px 6px rgba(26, 25, 23, 0.1);
   cursor: pointer;
@@ -602,10 +733,6 @@ select {
   background: linear-gradient(180deg, #fff5f4 0%, #fde4e2 100%);
 }
 
-.domino-tile.top1-tile {
-  border-color: #1f2438;
-}
-
 .domino-half {
   flex: 1;
   display: grid;
@@ -616,16 +743,16 @@ select {
 .domino-divider-h {
   width: 1.5px;
   background: #cdc5b7;
-  margin: 6px 0;
+  margin: 5px 0;
 }
 
 .domino-divider-v {
   height: 1.5px;
   background: #cdc5b7;
-  margin: 0 6px;
+  margin: 0 5px;
 }
 
-/* Thought & Candidate Strip */
+/* Thought & Candidate Strip — fixed reserved height so Domino Tray NEVER jumps */
 .thought-panel {
   border-top: 1px solid var(--border);
   background: #fcfbf9;
@@ -640,7 +767,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  min-height: 26px;
 }
 
 .thought-msg {
@@ -650,29 +777,61 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.thought-msg-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .metrics-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.candidates-slot {
+  height: 46px;
+  display: flex;
+  align-items: stretch;
 }
 
 .candidates-bar {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+}
+
+.candidates-placeholder {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: #f8f5ef;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  gap: 10px;
 }
 
 .cand-chip {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 6px 10px;
+  padding: 6px 9px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .cand-chip.top {
@@ -684,9 +843,17 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+
+.cand-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .prob-bar-track {
@@ -700,7 +867,7 @@ select {
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  transition: width 160ms ease;
+  transition: width 140ms ease;
 }
 
 /* Domino Tray */
@@ -714,40 +881,50 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 12px;
+  min-height: 30px;
   font-size: 12px;
   color: var(--ink-muted);
   font-weight: 600;
 }
 
+.tray-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .tray-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 9px;
   align-items: center;
+  min-height: 86px;
+  align-content: flex-start;
 }
 
 /* Hover cell distribution popover */
 .hover-dist-card {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 10px;
+  right: 10px;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 9px 11px;
   box-shadow: var(--shadow-md);
-  width: 196px;
+  width: 184px;
   z-index: 25;
   pointer-events: none;
 }
 
 .hover-dist-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--ink-muted);
-  margin-bottom: 7px;
+  margin-bottom: 6px;
   display: flex;
   justify-content: space-between;
 }
@@ -755,9 +932,9 @@ select {
 .dist-bars {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
+  gap: 4px;
   align-items: end;
-  height: 54px;
+  height: 50px;
 }
 
 .dist-col {
@@ -778,21 +955,21 @@ select {
 
 .dist-lbl {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--ink-muted);
 }
 
-/* Training Studio */
+/* Training Studio — zero jitter fixed geometry */
 .studio-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 15px;
 }
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -801,6 +978,7 @@ select {
   border-radius: 11px;
   padding: 9px 11px;
   border: 1px solid var(--border);
+  min-width: 0;
 }
 
 .stat-label {
@@ -809,6 +987,7 @@ select {
   letter-spacing: 0.04em;
   font-weight: 700;
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .stat-value {
@@ -818,6 +997,7 @@ select {
   margin-top: 2px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .form-grid {
@@ -830,6 +1010,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .field label {
@@ -870,13 +1051,15 @@ select {
   font-weight: 700;
   color: var(--ink-muted);
   margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
 }
 
 .legend-inline {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .legend-dot {
@@ -889,13 +1072,24 @@ select {
 
 .proc-preview-box {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 128px minmax(0, 1fr);
   gap: 14px;
   align-items: center;
   background: #faf8f4;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px;
+  height: 154px;
+}
+
+.proc-desc-fixed {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.42;
+  margin: 0;
+  height: 50px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
 
 .bench-box {
@@ -913,6 +1107,7 @@ select {
   grid-template-columns: repeat(2, 1fr);
   gap: 6px 12px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bench-item {

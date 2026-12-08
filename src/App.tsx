@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Brain,
   CheckCircle2,
+  Cpu,
   Eye,
   EyeOff,
   FastForward,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
+  Trophy,
   Zap,
 } from 'lucide-react';
 import {
@@ -23,6 +25,7 @@ import {
 } from './pips/types';
 import { generatePuzzle } from './pips/generator';
 import { isPuzzleSolved } from './pips/validator';
+import { solveClassical } from './pips/classicalSolver';
 import { PipsNet, SerializedWeights } from './nn/pipsNet';
 import { PRETRAINED_WEIGHTS } from './nn/pretrainedWeights';
 import { SolveReport, SolveStep, solveWithNeuralNet } from './nn/solver';
@@ -45,11 +48,11 @@ const INITIAL_TRAIN_CONFIG: WorkerTrainConfig = {
 };
 
 export const App: React.FC = () => {
-  // Core puzzle state
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  // Default difficulty is Hard so watching the neural solver vs classical solver is maximally interesting
+  const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [ruleMode, setRuleMode] = useState<RuleMode>('full');
   const [puzzle, setPuzzle] = useState<PipsPuzzle>(() =>
-    generatePuzzle({ difficulty: 'medium', ruleMode: 'full', seed: 202608 }),
+    generatePuzzle({ difficulty: 'hard', ruleMode: 'full', seed: 202612 }),
   );
 
   // Main-thread PipsNet instance (synced with Web Worker weights)
@@ -64,17 +67,21 @@ export const App: React.FC = () => {
   const [stepsTrained, setStepsTrained] = useState<number>(PRETRAINED_WEIGHTS.stepsTrained);
   const [isPretrained, setIsPretrained] = useState<boolean>(true);
 
-  // Manual play placements (used when no solve animation is active)
+  // View mode: Simultaneous Side-by-Side Race (PipsNet vs Classical) or Single Large Board
+  const [raceMode, setRaceMode] = useState<boolean>(true);
+
+  // Manual play placements (used in Single Board mode when no solve animation is active)
   const [manualPlacements, setManualPlacements] = useState<Placement[]>([]);
   const [selectedDominoId, setSelectedDominoId] = useState<number | null>(null);
   const [selectedCellId, setSelectedCellId] = useState<number | null>(null);
   const [manualFlipped, setManualFlipped] = useState<boolean>(false);
 
-  // Animated solve trace state
-  const [solveReport, setSolveReport] = useState<SolveReport | null>(null);
+  // Animated solve traces (Neural + Classical running simultaneously!)
+  const [neuralReport, setNeuralReport] = useState<SolveReport | null>(null);
+  const [classicalReport, setClassicalReport] = useState<SolveReport | null>(null);
   const [traceIndex, setTraceIndex] = useState<number>(-1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [speedMs, setSpeedMs] = useState<number>(280);
+  const [speedMs, setSpeedMs] = useState<number>(180);
   const [showNeuralVision, setShowNeuralVision] = useState<boolean>(true);
   const [greedyOnly, setGreedyOnly] = useState<boolean>(false);
 
@@ -95,6 +102,7 @@ export const App: React.FC = () => {
   const smoothRef = useRef({ loss: 0, pip: 0, edge: 0, move: 0, init: false });
   const batchTimestampsRef = useRef<number[]>([]);
   const batchSizeRef = useRef<number>(INITIAL_TRAIN_CONFIG.batchSize);
+  const lastPreviewUpdateRef = useRef<number>(0);
 
   // Initialize training Web Worker
   useEffect(() => {
@@ -117,17 +125,22 @@ export const App: React.FC = () => {
           setStepsTrained(r.stepsTrained);
           setIsPretrained(false);
           setPuzzlesSeen((prev) => prev + batchSizeRef.current);
-          setSamplePuzzle(r.samplePuzzle);
-          setSamplePlacedCount(r.samplePlacedCount);
+
+          // Throttle procedural board preview redraws (~320ms) so it stays crisp and calm
+          const now = performance.now();
+          if (now - lastPreviewUpdateRef.current >= 320) {
+            lastPreviewUpdateRef.current = now;
+            setSamplePuzzle(r.samplePuzzle);
+            setSamplePlacedCount(r.samplePlacedCount);
+          }
 
           // Rolling throughput
-          const now = performance.now();
           const ts = batchTimestampsRef.current;
           ts.push(now);
           while (ts.length > 0 && now - ts[0] > 2000) ts.shift();
           setBatchesPerSec(ts.length / 2);
 
-          // Exponential moving average for crisp chart curves
+          // Exponential moving average for smooth charts
           const sm = smoothRef.current;
           const a = sm.init ? 0.18 : 1;
           sm.loss = (1 - a) * sm.loss + a * r.totalLoss;
@@ -183,73 +196,131 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Compute live neural beliefs on the current manual board state (so Neural Vision works even before pressing Solve!)
-  const liveManualBeliefs = useMemo(() => {
-    if (solveReport && traceIndex >= 0) return null;
+  // Total trace length across active solver(s)
+  const totalTraceFrames = useMemo(() => {
+    const nLen = neuralReport?.steps.length ?? 0;
+    const cLen = raceMode ? (classicalReport?.steps.length ?? 0) : 0;
+    return Math.max(nLen, cLen);
+  }, [neuralReport, classicalReport, raceMode]);
+
+  // Live neural beliefs on idle board so Neural Vision works immediately before clicking Solve
+  const liveIdleBeliefs = useMemo(() => {
+    if (neuralReport && traceIndex >= 0) return null;
     if (!showNeuralVision || !netRef.current) return null;
     const st = createEmptyState(puzzle);
-    for (const pl of manualPlacements) applyPlacement(st, pl);
+    if (!raceMode) {
+      for (const pl of manualPlacements) applyPlacement(st, pl);
+    }
     const fwd = netRef.current.forward(puzzle, st, false);
     return {
       pipProbs: Array.from(fwd.pipProbs),
       edgeProbs: Array.from(fwd.edgeProbs),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [puzzle, manualPlacements, showNeuralVision, solveReport, traceIndex, weightsVersion]);
+  }, [puzzle, manualPlacements, raceMode, showNeuralVision, neuralReport, traceIndex, weightsVersion]);
 
-  // Current active trace step (if animating / stepping)
-  const currentStep: SolveStep | null = useMemo(() => {
-    if (!solveReport || traceIndex < 0 || traceIndex >= solveReport.steps.length) return null;
-    return solveReport.steps[traceIndex];
-  }, [solveReport, traceIndex]);
+  // Current trace step for Neural solver (clamped at its final frame once finished!)
+  const neuralStep: SolveStep | null = useMemo(() => {
+    if (!neuralReport || traceIndex < 0 || neuralReport.steps.length === 0) return null;
+    const idx = Math.min(traceIndex, neuralReport.steps.length - 1);
+    return neuralReport.steps[idx];
+  }, [neuralReport, traceIndex]);
 
-  const activePlacements = currentStep ? currentStep.placements : manualPlacements;
-  const backtrackingPlacement =
-    currentStep?.kind === 'backtrack' ? (currentStep.activePlacement ?? null) : null;
-  const activePipProbs = currentStep
-    ? (currentStep.pipProbs ?? null)
-    : (liveManualBeliefs?.pipProbs ?? null);
-  const activeEdgeProbs = currentStep
-    ? (currentStep.edgeProbs ?? null)
-    : (liveManualBeliefs?.edgeProbs ?? null);
+  // Current trace step for Classical solver (clamped at its final frame once finished!)
+  const classicalStep: SolveStep | null = useMemo(() => {
+    if (!classicalReport || traceIndex < 0 || classicalReport.steps.length === 0) return null;
+    const idx = Math.min(traceIndex, classicalReport.steps.length - 1);
+    return classicalReport.steps[idx];
+  }, [classicalReport, traceIndex]);
 
-  const isBoardSolved = useMemo(() => {
+  const neuralPlacements = neuralStep
+    ? neuralStep.placements
+    : raceMode
+      ? []
+      : manualPlacements;
+  const neuralBacktracking =
+    neuralStep?.kind === 'backtrack' &&
+    neuralReport &&
+    traceIndex < neuralReport.steps.length
+      ? (neuralStep.activePlacement ?? null)
+      : null;
+
+  const classicalPlacements = classicalStep ? classicalStep.placements : [];
+  const classicalBacktracking =
+    classicalStep?.kind === 'backtrack' &&
+    classicalReport &&
+    traceIndex < classicalReport.steps.length
+      ? (classicalStep.activePlacement ?? null)
+      : null;
+
+  const activePipProbs = neuralStep
+    ? (neuralStep.pipProbs ?? null)
+    : (liveIdleBeliefs?.pipProbs ?? null);
+  const activeEdgeProbs = neuralStep
+    ? (neuralStep.edgeProbs ?? null)
+    : (liveIdleBeliefs?.edgeProbs ?? null);
+
+  const isNeuralSolved = useMemo(() => {
     const st = createEmptyState(puzzle);
-    for (const pl of activePlacements) applyPlacement(st, pl);
+    for (const pl of neuralPlacements) applyPlacement(st, pl);
     return isPuzzleSolved(puzzle, st);
-  }, [puzzle, activePlacements]);
+  }, [puzzle, neuralPlacements]);
+
+  const isClassicalSolved = useMemo(() => {
+    if (!raceMode) return false;
+    const st = createEmptyState(puzzle);
+    for (const pl of classicalPlacements) applyPlacement(st, pl);
+    return isPuzzleSolved(puzzle, st);
+  }, [puzzle, raceMode, classicalPlacements]);
+
+  // Determine race winner as soon as either solver finishes
+  const raceWinner: 'neural' | 'classical' | 'tie' | null = useMemo(() => {
+    if (!raceMode || !neuralReport || !classicalReport || traceIndex < 0) return null;
+    const nDone = isNeuralSolved;
+    const cDone = isClassicalSolved;
+    if (!nDone && !cDone) return null;
+    if (nDone && !cDone) return 'neural';
+    if (cDone && !nDone) return 'classical';
+    // Both solved at or before current frame: compare step counts (or nodes)
+    if (neuralReport.steps.length < classicalReport.steps.length) return 'neural';
+    if (classicalReport.steps.length < neuralReport.steps.length) return 'classical';
+    return 'tie';
+  }, [raceMode, neuralReport, classicalReport, traceIndex, isNeuralSolved, isClassicalSolved]);
 
   const usedDominoIds = useMemo(() => {
     const set = new Set<number>();
-    for (const pl of activePlacements) set.add(pl.dominoId);
+    for (const pl of neuralPlacements) set.add(pl.dominoId);
     return set;
-  }, [activePlacements]);
+  }, [neuralPlacements]);
 
-  // Animation playback timer
+  // Lockstep animation timer advancing both solvers simultaneously
   useEffect(() => {
-    if (!isPlaying || !solveReport) return;
-    if (traceIndex >= solveReport.steps.length - 1) {
+    if (!isPlaying || totalTraceFrames === 0) return;
+    if (traceIndex >= totalTraceFrames - 1) {
       setIsPlaying(false);
       return;
     }
-    const step = solveReport.steps[traceIndex];
-    // Pause slightly longer on backtrack or think frames so they read clearly
+    const activeKind =
+      neuralReport && traceIndex < neuralReport.steps.length
+        ? neuralReport.steps[traceIndex]?.kind
+        : classicalReport?.steps[traceIndex]?.kind;
     const delay =
-      step?.kind === 'backtrack'
-        ? Math.max(120, speedMs * 1.25)
-        : step?.kind === 'think'
-          ? Math.max(60, speedMs * 0.72)
+      activeKind === 'backtrack'
+        ? Math.max(45, speedMs * 1.1)
+        : activeKind === 'think'
+          ? Math.max(30, speedMs * 0.65)
           : speedMs;
 
     const timer = window.setTimeout(() => {
-      setTraceIndex((idx) => Math.min(solveReport.steps.length - 1, idx + 1));
+      setTraceIndex((idx) => Math.min(totalTraceFrames - 1, idx + 1));
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [isPlaying, solveReport, traceIndex, speedMs]);
+  }, [isPlaying, totalTraceFrames, traceIndex, speedMs, neuralReport, classicalReport]);
 
   const clearTrace = useCallback(() => {
     setIsPlaying(false);
-    setSolveReport(null);
+    setNeuralReport(null);
+    setClassicalReport(null);
     setTraceIndex(-1);
   }, []);
 
@@ -264,44 +335,57 @@ export const App: React.FC = () => {
     [difficulty, ruleMode, clearTrace],
   );
 
+  const runSolvers = useCallback(() => {
+    if (!netRef.current) return null;
+    const nRep = solveWithNeuralNet(puzzle, netRef.current, {
+      maxNodes: 800,
+      greedyOnly,
+      recordTrace: true,
+    });
+    const cRep = solveClassical(puzzle, {
+      maxNodes: 800,
+      greedyOnly,
+      recordTrace: true,
+    });
+    return { nRep, cRep };
+  }, [puzzle, greedyOnly]);
+
   const handleStartSolve = useCallback(
     (instant = false) => {
-      if (!netRef.current) return;
+      const res = runSolvers();
+      if (!res) return;
       setSelectedDominoId(null);
       setSelectedCellId(null);
-      const report = solveWithNeuralNet(puzzle, netRef.current, {
-        maxNodes: 800,
-        greedyOnly,
-        recordTrace: true,
-      });
-      setSolveReport(report);
-      if (instant || report.steps.length <= 1) {
-        setTraceIndex(report.steps.length - 1);
+      setNeuralReport(res.nRep);
+      setClassicalReport(res.cRep);
+      const maxLen = Math.max(
+        res.nRep.steps.length,
+        raceMode ? res.cRep.steps.length : 0,
+      );
+      if (instant || maxLen <= 1) {
+        setTraceIndex(Math.max(0, maxLen - 1));
         setIsPlaying(false);
       } else {
         setTraceIndex(0);
         setIsPlaying(true);
       }
     },
-    [puzzle, greedyOnly],
+    [runSolvers, raceMode],
   );
 
   const handleStepForward = useCallback(() => {
-    if (!solveReport) {
-      if (!netRef.current) return;
-      const report = solveWithNeuralNet(puzzle, netRef.current, {
-        maxNodes: 800,
-        greedyOnly,
-        recordTrace: true,
-      });
-      setSolveReport(report);
+    if (!neuralReport) {
+      const res = runSolvers();
+      if (!res) return;
+      setNeuralReport(res.nRep);
+      setClassicalReport(res.cRep);
       setTraceIndex(0);
       setIsPlaying(false);
       return;
     }
     setIsPlaying(false);
-    setTraceIndex((idx) => Math.min(solveReport.steps.length - 1, idx + 1));
-  }, [solveReport, puzzle, greedyOnly]);
+    setTraceIndex((idx) => Math.min(totalTraceFrames - 1, idx + 1));
+  }, [neuralReport, runSolvers, totalTraceFrames]);
 
   const handleResetBoard = useCallback(() => {
     clearTrace();
@@ -310,12 +394,11 @@ export const App: React.FC = () => {
     setSelectedCellId(null);
   }, [clearTrace]);
 
-  // Manual play: select domino from tray, click two adjacent cells on board
+  // Manual play (Single Board mode only)
   const handleManualCellClick = useCallback(
     (cellId: number) => {
-      if (solveReport) return;
+      if (neuralReport || raceMode) return;
       if (selectedDominoId === null) {
-        // Auto-select first unused domino if none selected
         const firstUnused = puzzle.dominoes.find((d) => !usedDominoIds.has(d.id));
         if (!firstUnused) return;
         setSelectedDominoId(firstUnused.id);
@@ -333,7 +416,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Check if cellId is adjacent to selectedCellId
       const u = Math.min(selectedCellId, cellId);
       const v = Math.max(selectedCellId, cellId);
       const edge = puzzle.edges.find((e) => e.u === u && e.v === v);
@@ -356,15 +438,15 @@ export const App: React.FC = () => {
       setSelectedCellId(null);
       setSelectedDominoId(null);
     },
-    [solveReport, selectedDominoId, selectedCellId, puzzle, usedDominoIds, manualFlipped],
+    [neuralReport, raceMode, selectedDominoId, selectedCellId, puzzle, usedDominoIds, manualFlipped],
   );
 
   const handleRemoveManualDomino = useCallback(
     (dominoId: number) => {
-      if (solveReport) return;
+      if (neuralReport || raceMode) return;
       setManualPlacements((prev) => prev.filter((p) => p.dominoId !== dominoId));
     },
-    [solveReport],
+    [neuralReport, raceMode],
   );
 
   // Worker training controls
@@ -379,17 +461,14 @@ export const App: React.FC = () => {
     }
   }, [isTraining, trainConfig]);
 
-  const handleChangeConfig = useCallback(
-    (nextCfg: WorkerTrainConfig) => {
-      batchSizeRef.current = nextCfg.batchSize;
-      setTrainConfig(nextCfg);
-      workerRef.current?.postMessage({
-        type: 'updateConfig',
-        config: nextCfg,
-      } satisfies WorkerInMessage);
-    },
-    [],
-  );
+  const handleChangeConfig = useCallback((nextCfg: WorkerTrainConfig) => {
+    batchSizeRef.current = nextCfg.batchSize;
+    setTrainConfig(nextCfg);
+    workerRef.current?.postMessage({
+      type: 'updateConfig',
+      config: nextCfg,
+    } satisfies WorkerInMessage);
+  }, []);
 
   const handleResetRandom = useCallback(() => {
     clearTrace();
@@ -433,7 +512,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pipsnet-weights-${ser.stepsTrained}steps.json`;
+    a.download = `pipsai-weights-${ser.stepsTrained}steps.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, []);
@@ -455,6 +534,43 @@ export const App: React.FC = () => {
     },
     [clearTrace],
   );
+
+  const hasRemainingFrames = totalTraceFrames > 0 && traceIndex < totalTraceFrames - 1;
+  const primarySolveLabel = isPlaying
+    ? 'Pause'
+    : hasRemainingFrames
+      ? 'Resume'
+      : raceMode
+        ? 'Solve Race'
+        : 'Solve (Animated)';
+
+  // Compute live comparison headline when racing
+  const thoughtHeadline = useMemo(() => {
+    if (raceMode && neuralReport && classicalReport && traceIndex >= 0) {
+      if (isNeuralSolved && !isClassicalSolved) {
+        return `PipsNet finished in ${neuralReport.nodesExplored} steps (${neuralReport.backtracks} BT) — Classical still searching (${classicalStep?.backtracks ?? 0} BT)...`;
+      }
+      if (isNeuralSolved && isClassicalSolved) {
+        const ratio = classicalReport.nodesExplored / Math.max(1, neuralReport.nodesExplored);
+        return `Race finished — PipsNet: ${neuralReport.nodesExplored} steps (${neuralReport.backtracks} BT) vs Classical: ${classicalReport.nodesExplored} steps (${classicalReport.backtracks} BT) · ${ratio.toFixed(1)}× fewer steps`;
+      }
+      if (neuralStep) return `PipsNet: ${neuralStep.message}`;
+    }
+    if (neuralStep) return neuralStep.message;
+    if (isNeuralSolved) return 'Puzzle solved! Click New Puzzle to test another board.';
+    return raceMode
+      ? 'Click "Solve Race" to watch PipsNet (Neural Vision) race the Classical Greedy solver live.'
+      : 'Hover any empty cell to inspect PipsNet’s pip beliefs, play manually, or click "Solve (Animated)".';
+  }, [
+    raceMode,
+    neuralReport,
+    classicalReport,
+    traceIndex,
+    isNeuralSolved,
+    isClassicalSolved,
+    classicalStep,
+    neuralStep,
+  ]);
 
   return (
     <div className="app-shell">
@@ -523,206 +639,374 @@ export const App: React.FC = () => {
 
       {/* Main Split Workspace */}
       <main className="workspace">
-        {/* LEFT: Interactive Puzzle Board + Animated Neural Solver */}
+        {/* LEFT: Interactive Puzzle Stage (Race or Single Board) */}
         <section className="card">
+          {/* Fixed 2-Row Toolbar — NEVER jumps or wraps when clicking Solve/Pause */}
           <div className="stage-top-bar">
-            <div className="transport-group">
-              {!isPlaying ? (
+            <div className="stage-toolbar-row">
+              <div className="transport-group">
                 <button
-                  className="btn btn-accent"
+                  className={`btn btn-solve-primary ${isPlaying ? 'btn-danger' : 'btn-accent'}`}
                   onClick={() => {
-                    if (solveReport && traceIndex < solveReport.steps.length - 1) {
+                    if (isPlaying) {
+                      setIsPlaying(false);
+                    } else if (hasRemainingFrames) {
                       setIsPlaying(true);
                     } else {
                       handleStartSolve(false);
                     }
                   }}
                 >
-                  <Play size={14} />
-                  {solveReport && traceIndex < solveReport.steps.length - 1
-                    ? 'Resume Solve'
-                    : 'Solve (Animated)'}
+                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                  {primarySolveLabel}
                 </button>
-              ) : (
-                <button className="btn btn-danger" onClick={() => setIsPlaying(false)}>
-                  <Pause size={14} />
-                  Pause
+
+                <button
+                  className="btn btn-sm"
+                  onClick={handleStepForward}
+                  disabled={totalTraceFrames > 0 && traceIndex >= totalTraceFrames - 1}
+                  title="Advance one decision tick"
+                >
+                  <SkipForward size={14} />
+                  Step
                 </button>
-              )}
 
-              <button
-                className="btn btn-sm"
-                onClick={handleStepForward}
-                disabled={!!solveReport && traceIndex >= solveReport.steps.length - 1}
-                title="Advance one neural decision step"
-              >
-                <SkipForward size={14} />
-                Step
-              </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => handleStartSolve(true)}
+                  title="Finish immediately"
+                >
+                  <FastForward size={14} />
+                  Instant
+                </button>
 
-              <button
-                className="btn btn-sm"
-                onClick={() => handleStartSolve(true)}
-                title="Run PipsNet immediately to completion"
-              >
-                <FastForward size={14} />
-                Instant
-              </button>
-
-              <button className="btn btn-sm" onClick={handleResetBoard} title="Clear board">
-                <RotateCcw size={13} />
-                Reset
-              </button>
-            </div>
-
-            <div className="transport-group">
-              <div className="speed-control">
-                <span>Speed</span>
-                <input
-                  type="range"
-                  min={40}
-                  max={700}
-                  step={20}
-                  value={740 - speedMs}
-                  onChange={(e) => setSpeedMs(740 - Number(e.target.value))}
-                  aria-label="Animation speed"
-                />
+                <button className="btn btn-sm" onClick={handleResetBoard} title="Clear board">
+                  <RotateCcw size={13} />
+                  Reset
+                </button>
               </div>
 
-              <button
-                type="button"
-                className={`toggle-chip${showNeuralVision ? ' on' : ''}`}
-                onClick={() => setShowNeuralVision((v) => !v)}
-                title="Overlay live PipsNet pip probabilities and edge-pairing field on empty cells"
-              >
-                {showNeuralVision ? <Eye size={13} /> : <EyeOff size={13} />}
-                Neural Vision
-              </button>
+              <div className="segmented" role="group" aria-label="Solver view mode">
+                <button
+                  type="button"
+                  className={raceMode ? 'active' : ''}
+                  onClick={() => {
+                    setRaceMode(true);
+                    setSelectedDominoId(null);
+                    setSelectedCellId(null);
+                  }}
+                  title="Race PipsNet Neural Solver side-by-side against a Classical Greedy solver"
+                >
+                  Race vs Classical
+                </button>
+                <button
+                  type="button"
+                  className={!raceMode ? 'active' : ''}
+                  onClick={() => setRaceMode(false)}
+                  title="Single large board with manual domino placement"
+                >
+                  Single Board
+                </button>
+              </div>
+            </div>
 
-              <button
-                type="button"
-                className={`toggle-chip${greedyOnly ? ' on' : ''}`}
-                onClick={() => {
-                  clearTrace();
-                  setGreedyOnly((v) => !v);
-                }}
-                title="Pure neural greedy pass with zero backtracking"
-              >
-                <Zap size={13} />
-                Greedy Only
-              </button>
+            <div className="stage-toolbar-row">
+              <div className="transport-group">
+                <div className="speed-control">
+                  <span>Speed</span>
+                  <input
+                    type="range"
+                    min={30}
+                    max={550}
+                    step={20}
+                    value={580 - speedMs}
+                    onChange={(e) => setSpeedMs(580 - Number(e.target.value))}
+                    aria-label="Animation speed"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  className={`toggle-chip${showNeuralVision ? ' on' : ''}`}
+                  onClick={() => setShowNeuralVision((v) => !v)}
+                  title="Overlay live PipsNet pip beliefs and edge-pairing field on empty cells"
+                >
+                  {showNeuralVision ? <Eye size={13} /> : <EyeOff size={13} />}
+                  Neural Vision
+                </button>
+
+                <button
+                  type="button"
+                  className={`toggle-chip${greedyOnly ? ' on' : ''}`}
+                  onClick={() => {
+                    clearTrace();
+                    setGreedyOnly((v) => !v);
+                  }}
+                  title="Disable backtracking to compare pure greedy first-pass success"
+                >
+                  <Zap size={13} />
+                  Greedy Only
+                </button>
+              </div>
+
+              <span className="pill">
+                {puzzle.dominoes.length} dominoes · {puzzle.regions.length} regions
+              </span>
             </div>
           </div>
 
-          {/* Interactive Pips Board */}
-          <PipsBoard
-            puzzle={puzzle}
-            placements={activePlacements}
-            backtrackingPlacement={backtrackingPlacement}
-            focusCellId={currentStep?.focusCellId ?? null}
-            pipProbs={activePipProbs}
-            edgeProbs={activeEdgeProbs}
-            showNeuralVision={showNeuralVision}
-            isSolved={isBoardSolved}
-            interactive={!solveReport}
-            selectedManualCellId={selectedCellId}
-            onCellClick={handleManualCellClick}
-            onPlacedDominoClick={handleRemoveManualDomino}
-          />
+          {/* Board Stage: Side-by-Side Simultaneous Race OR Single Board */}
+          {raceMode ? (
+            <div className="race-stage">
+              {/* Lane 1: PipsNet Neural Vision Solver */}
+              <div className={`race-lane${raceWinner === 'neural' ? ' winner' : ''}`}>
+                <div className="race-lane-header">
+                  <span className="race-lane-title">
+                    <Brain size={14} color="var(--accent)" />
+                    PipsNet (Neural Vision)
+                  </span>
+                  {raceWinner === 'neural' ? (
+                    <span className="pill success">
+                      <Trophy size={11} />
+                      Winner
+                    </span>
+                  ) : isNeuralSolved ? (
+                    <span className="pill success">Solved</span>
+                  ) : neuralStep?.kind === 'failed' ? (
+                    <span className="pill danger">Dead End</span>
+                  ) : neuralStep ? (
+                    <span className="pill accent">Solving…</span>
+                  ) : (
+                    <span className="pill">Ready</span>
+                  )}
+                </div>
 
-          {/* Live Neural Thought Strip */}
+                <PipsBoard
+                  puzzle={puzzle}
+                  placements={neuralPlacements}
+                  backtrackingPlacement={neuralBacktracking}
+                  focusCellId={
+                    neuralReport && traceIndex < neuralReport.steps.length
+                      ? (neuralStep?.focusCellId ?? null)
+                      : null
+                  }
+                  focusVariant="neural"
+                  pipProbs={activePipProbs}
+                  edgeProbs={activeEdgeProbs}
+                  showNeuralVision={showNeuralVision}
+                  isSolved={isNeuralSolved}
+                  interactive={false}
+                  selectedManualCellId={null}
+                  compact
+                />
+
+                <div className="race-lane-footer">
+                  <span>
+                    Steps: <strong>{neuralStep?.nodesExplored ?? 0}</strong>
+                  </span>
+                  <span>
+                    Backtracks:{' '}
+                    <strong
+                      style={{
+                        color:
+                          (neuralStep?.backtracks ?? 0) === 0 ? 'var(--success)' : 'var(--warn)',
+                      }}
+                    >
+                      {neuralStep?.backtracks ?? 0}
+                    </strong>
+                  </span>
+                  <span>
+                    {neuralPlacements.length}/{puzzle.dominoes.length}
+                  </span>
+                </div>
+              </div>
+
+              {/* Lane 2: Standard Non-Neural Classical Greedy Solver */}
+              <div className={`race-lane${raceWinner === 'classical' ? ' winner' : ''}`}>
+                <div className="race-lane-header">
+                  <span className="race-lane-title">
+                    <Cpu size={14} color="var(--warn)" />
+                    Classical Greedy (Non-Neural)
+                  </span>
+                  {raceWinner === 'classical' ? (
+                    <span className="pill success">
+                      <Trophy size={11} />
+                      Winner
+                    </span>
+                  ) : isClassicalSolved ? (
+                    <span className="pill success">Solved</span>
+                  ) : classicalStep?.kind === 'failed' ? (
+                    <span className="pill danger">Dead End</span>
+                  ) : classicalStep ? (
+                    <span className="pill warn">Searching…</span>
+                  ) : (
+                    <span className="pill">Ready</span>
+                  )}
+                </div>
+
+                <PipsBoard
+                  puzzle={puzzle}
+                  placements={classicalPlacements}
+                  backtrackingPlacement={classicalBacktracking}
+                  focusCellId={
+                    classicalReport && traceIndex < classicalReport.steps.length
+                      ? (classicalStep?.focusCellId ?? null)
+                      : null
+                  }
+                  focusVariant="classical"
+                  pipProbs={null}
+                  edgeProbs={null}
+                  showNeuralVision={false}
+                  isSolved={isClassicalSolved}
+                  interactive={false}
+                  selectedManualCellId={null}
+                  compact
+                />
+
+                <div className="race-lane-footer">
+                  <span>
+                    Steps: <strong>{classicalStep?.nodesExplored ?? 0}</strong>
+                  </span>
+                  <span>
+                    Backtracks:{' '}
+                    <strong
+                      style={{
+                        color:
+                          (classicalStep?.backtracks ?? 0) > 10
+                            ? 'var(--danger)'
+                            : (classicalStep?.backtracks ?? 0) === 0
+                              ? 'var(--success)'
+                              : 'var(--warn)',
+                      }}
+                    >
+                      {classicalStep?.backtracks ?? 0}
+                    </strong>
+                  </span>
+                  <span>
+                    {classicalPlacements.length}/{puzzle.dominoes.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <PipsBoard
+              puzzle={puzzle}
+              placements={neuralPlacements}
+              backtrackingPlacement={neuralBacktracking}
+              focusCellId={neuralStep?.focusCellId ?? null}
+              focusVariant="neural"
+              pipProbs={activePipProbs}
+              edgeProbs={activeEdgeProbs}
+              showNeuralVision={showNeuralVision}
+              isSolved={isNeuralSolved}
+              interactive={!neuralReport}
+              selectedManualCellId={selectedCellId}
+              onCellClick={handleManualCellClick}
+              onPlacedDominoClick={handleRemoveManualDomino}
+            />
+          )}
+
+          {/* Fixed-Height Live Thought & Candidate Panel — NEVER shifts the Domino Tray */}
           <div className="thought-panel">
             <div className="thought-header">
-              <div className="thought-msg">
-                {isBoardSolved ? (
-                  <CheckCircle2 size={16} color="var(--success)" />
+              <div className="thought-msg" title={thoughtHeadline}>
+                {isNeuralSolved ? (
+                  <CheckCircle2 size={15} color="var(--success)" style={{ flexShrink: 0 }} />
                 ) : (
-                  <Brain size={16} color="var(--accent)" />
+                  <Brain size={15} color="var(--accent)" style={{ flexShrink: 0 }} />
                 )}
-                <span>
-                  {currentStep
-                    ? currentStep.message
-                    : isBoardSolved
-                      ? 'Puzzle solved manually! Generate a new puzzle or watch PipsNet solve.'
-                      : 'Hover any empty cell to inspect PipsNet’s live pip probability distribution, or click "Solve (Animated)".'}
-                </span>
+                <span className="thought-msg-text">{thoughtHeadline}</span>
               </div>
 
               <div className="metrics-row">
-                {solveReport && (
-                  <>
-                    <span className="pill accent">
-                      Frame {Math.max(1, traceIndex + 1)}/{solveReport.steps.length}
-                    </span>
-                    <span className="pill">
-                      Nodes: {currentStep?.nodesExplored ?? solveReport.nodesExplored}
-                    </span>
-                    <span
-                      className={`pill ${(currentStep?.backtracks ?? 0) === 0 ? 'success' : 'warn'}`}
-                    >
-                      Backtracks: {currentStep?.backtracks ?? solveReport.backtracks}
-                    </span>
-                    <span className="pill">
-                      {solveReport.elapsedMs.toFixed(1)} ms
-                    </span>
-                  </>
-                )}
-                {!solveReport && (
-                  <span className="pill">
-                    {puzzle.dominoes.length} dominoes · {puzzle.regions.length} regions
+                <span className="pill accent">
+                  Tick {totalTraceFrames > 0 ? Math.max(1, traceIndex + 1) : 0}/{totalTraceFrames}
+                </span>
+                {!raceMode && neuralReport && (
+                  <span
+                    className={`pill ${(neuralStep?.backtracks ?? 0) === 0 ? 'success' : 'warn'}`}
+                  >
+                    BT: {neuralStep?.backtracks ?? 0}
                   </span>
                 )}
               </div>
             </div>
 
-            {currentStep?.topCandidates && currentStep.topCandidates.length > 0 && (
-              <div className="candidates-bar">
-                {currentStep.topCandidates.map((cand, i) => (
-                  <div key={i} className={`cand-chip${i === 0 ? ' top' : ''}`}>
-                    <div className="cand-row">
-                      <span>
-                        #{i + 1} [{cand.placement.pipU}|{cand.placement.pipV}] → ({cand.placement.u + 1},
-                        {cand.placement.v + 1})
-                      </span>
-                      <span>{Math.round(cand.probability * 100)}%</span>
+            <div className="candidates-slot">
+              {neuralStep?.topCandidates &&
+              neuralStep.topCandidates.length > 0 &&
+              (!neuralReport || traceIndex < neuralReport.steps.length - 1) ? (
+                <div className="candidates-bar">
+                  {neuralStep.topCandidates.slice(0, 4).map((cand, i) => (
+                    <div key={i} className={`cand-chip${i === 0 ? ' top' : ''}`}>
+                      <div className="cand-row">
+                        <span className="cand-label">
+                          #{i + 1} [{cand.placement.pipU}|{cand.placement.pipV}] → (
+                          {cand.placement.u + 1},{cand.placement.v + 1})
+                        </span>
+                        <span>{Math.round(cand.probability * 100)}%</span>
+                      </div>
+                      <div className="prob-bar-track">
+                        <div
+                          className="prob-bar-fill"
+                          style={{
+                            width: `${Math.max(4, Math.round(cand.probability * 100))}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="prob-bar-track">
-                      <div
-                        className="prob-bar-fill"
-                        style={{ width: `${Math.max(4, Math.round(cand.probability * 100))}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              ) : (
+                <div className="candidates-placeholder">
+                  <span>
+                    {isNeuralSolved && raceMode && neuralReport && classicalReport
+                      ? `Neural Vision pruned ${Math.max(0, classicalReport.backtracks - neuralReport.backtracks)} backtracks compared to Classical Greedy on this ${difficulty} board.`
+                      : 'PipsNet top-4 ranked candidate domino moves appear here during solving.'}
+                  </span>
+                  {neuralReport && (
+                    <span className="pill">
+                      Neural: {neuralReport.elapsedMs.toFixed(1)} ms
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Tactile Domino Tray */}
+          {/* Tactile Domino Tray with built-in New Puzzle button for quick spamming */}
           <div className="tray-section">
             <div className="tray-header">
               <span>
                 Domino Tray ({puzzle.dominoes.length - usedDominoIds.size} of{' '}
-                {puzzle.dominoes.length} remaining)
+                {puzzle.dominoes.length} remaining for PipsNet)
               </span>
-              {!solveReport && selectedDominoId !== null && (
+
+              <div className="tray-actions">
+                {!raceMode && !neuralReport && selectedDominoId !== null && (
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => setManualFlipped((f) => !f)}
+                  >
+                    <Sparkles size={12} />
+                    Flip ({manualFlipped ? 'B|A' : 'A|B'})
+                  </button>
+                )}
                 <button
-                  className="btn btn-sm"
-                  onClick={() => setManualFlipped((f) => !f)}
+                  className="btn btn-sm btn-primary"
+                  onClick={() => handleNewPuzzle()}
+                  title="Generate a fresh puzzle right away"
                 >
-                  <Sparkles size={12} />
-                  Flip Orientation ({manualFlipped ? 'B|A' : 'A|B'})
+                  <RefreshCw size={12} />
+                  New Puzzle
                 </button>
-              )}
-              {!solveReport && selectedDominoId === null && (
-                <span>Tip: Click a domino, then click 2 adjacent board cells to play manually</span>
-              )}
+              </div>
             </div>
 
             <div className="tray-grid">
               {puzzle.dominoes.map((d) => {
                 const isUsed = usedDominoIds.has(d.id);
-                const isSelected = selectedDominoId === d.id && !solveReport;
+                const isSelected = !raceMode && selectedDominoId === d.id && !neuralReport;
                 return (
                   <DominoTile
                     key={d.id}
@@ -733,7 +1017,7 @@ export const App: React.FC = () => {
                     used={isUsed}
                     selected={isSelected}
                     onClick={() => {
-                      if (solveReport || isUsed) return;
+                      if (raceMode || neuralReport || isUsed) return;
                       if (selectedDominoId === d.id) {
                         setManualFlipped((f) => !f);
                       } else {
@@ -742,9 +1026,11 @@ export const App: React.FC = () => {
                       }
                     }}
                     title={
-                      isUsed
-                        ? 'Placed on board'
-                        : 'Click to select (click again to flip orientation)'
+                      raceMode
+                        ? 'Switch to Single Board to place dominoes manually'
+                        : isUsed
+                          ? 'Placed on board'
+                          : 'Click to select (click again to flip orientation)'
                     }
                   />
                 );

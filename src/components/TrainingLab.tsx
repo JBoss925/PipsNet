@@ -236,14 +236,14 @@ export const TrainingLab: React.FC<TrainingLabProps> = ({
             showDominoes={previewLayer !== 'regions'}
             showRegions={previewLayer !== 'dominoes'}
           />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
               <Activity size={13} color="var(--accent)" />
               Procedural Training Generator
             </div>
-            <p className="hint-text" style={{ fontSize: 11.5 }}>
+            <p className="proc-desc-fixed">
               {isTraining
-                ? `Streaming synthetic puzzles (${puzzlesSeen.toLocaleString()} seen this session).`
+                ? `Streaming synthetic puzzles (${puzzlesSeen.toLocaleString()} trained this session) — tiling dominoes & drawing random boundaries.`
                 : 'Generates a domino tiling, draws arbitrary boundaries, counts region pips, and trains PipsNet.'}
             </p>
             <div className="segmented" style={{ alignSelf: 'flex-start' }}>

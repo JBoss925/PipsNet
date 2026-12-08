@@ -4,6 +4,7 @@ import { isPuzzleSolved } from '../src/pips/validator';
 import { PipsNet, TOTAL_PARAMS } from '../src/nn/pipsNet';
 import { trainOneBatch } from '../src/nn/trainer';
 import { solveWithNeuralNet } from '../src/nn/solver';
+import { solveClassical } from '../src/pips/classicalSolver';
 
 function assert(cond: boolean, msg: string) {
   if (!cond) {
@@ -103,8 +104,9 @@ console.log('[PASS] Procedural puzzle generation & validation (60 puzzles)');
   const testPuzzle = generatePuzzle({ difficulty: 'medium', ruleMode: 'full', seed: 9999 });
   const rep = solveWithNeuralNet(testPuzzle, net, { recordTrace: true });
   assert(rep.solved, 'Solver failed to solve medium test puzzle');
+  const cRep = solveClassical(testPuzzle, { recordTrace: true });
+  assert(cRep.solved, 'Classical solver failed to solve medium test puzzle');
   console.log(
-    `[PASS] Neural solver solved medium puzzle in ${rep.elapsedMs.toFixed(1)}ms ` +
-      `(${rep.nodesExplored} nodes, ${rep.backtracks} backtracks, ${rep.steps.length} trace frames)`,
+    `[PASS] Solvers verified on medium puzzle — Neural: ${rep.nodesExplored} nodes/${rep.backtracks} BT vs Classical: ${cRep.nodesExplored} nodes/${cRep.backtracks} BT`,
   );
 }
